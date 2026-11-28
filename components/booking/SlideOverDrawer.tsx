@@ -3,371 +3,249 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useBooking } from "@/components/booking/BookingContext";
 import {
-  CATALOG_ITEMS,
-  SHOWCASE_BUILDS,
-  VEHICLES,
-  calculateDeposit,
-  formatTHB,
-} from "@/lib/mock-erp-data";
+  ArrowRight,
+  Clock,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  Truck,
+  Wrench,
+  X,
+} from "lucide-react";
+import { useBooking } from "@/components/booking/BookingContext";
+import { formatTHB } from "@/lib/mock-erp-data";
 
 export default function SlideOverDrawer() {
   const router = useRouter();
   const {
-    selectedVehicleId,
-    selectedItems,
-    addItem,
+    cartEntries,
+    fulfillmentMode,
+    setFulfillmentMode,
+    updateQuantity,
     removeItem,
-    clearItems,
-    loadBuildPreset,
     isCartDrawerOpen,
     setIsCartDrawerOpen,
-    inspectedBuildId,
     setInspectedBuildId,
   } = useBooking();
 
-  const isOpen = isCartDrawerOpen || Boolean(inspectedBuildId);
-  const inspectedBuild = SHOWCASE_BUILDS.find(
-    (b) => b.id === inspectedBuildId
-  );
-
-  const summary = calculateDeposit(selectedItems);
-  const currentVehicle = VEHICLES.find((v) => v.id === selectedVehicleId);
+  if (!isCartDrawerOpen) return null;
 
   const closeAll = () => {
     setIsCartDrawerOpen(false);
     setInspectedBuildId(null);
   };
 
-  if (!isOpen) return null;
+  const partsSubtotal = cartEntries.reduce(
+    (sum, e) => sum + e.item.partPrice * e.quantity,
+    0
+  );
+  const laborSubtotal =
+    fulfillmentMode === "INSTALL"
+      ? cartEntries.reduce((sum, e) => sum + e.item.laborPrice, 0)
+      : 0;
+  const grandTotal = partsSubtotal + laborSubtotal;
+  const maxLeadTime = cartEntries.reduce(
+    (max, e) =>
+      Math.max(max, e.item.stockStatus === "PRE_ORDER" ? e.item.leadTimeDays || 14 : 0),
+    0
+  );
+  const hasPreOrder = cartEntries.some((e) => e.item.stockStatus === "PRE_ORDER");
 
   return (
-    <div className="fixed inset-0 z-[80] overflow-hidden">
-      {/* Backdrop */}
+    <div
+      className="fixed inset-0 z-[80] flex justify-end bg-black/50 backdrop-blur-xs"
+      onClick={closeAll}
+    >
       <div
-        onClick={closeAll}
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm transition-opacity"
-      />
+        className="flex h-full w-full max-w-md flex-col bg-background text-foreground shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h2 className="font-heading text-lg font-semibold">
+            ตะกร้าสินค้า ({cartEntries.length})
+          </h2>
+          <button
+            type="button"
+            onClick={closeAll}
+            aria-label="ปิดตะกร้า"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface text-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
-        <div className="w-screen max-w-lg border-l border-border bg-surface shadow-2xl">
-          <div className="flex h-full flex-col justify-between">
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between border-b border-border bg-background px-6 py-5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-primary">
-                  {inspectedBuild
-                    ? "BESPOKE BUILD SPECIFICATION"
-                    : "ERP BOOKING & QUOTATION DRAWER"}
-                </p>
-                <h2 className="mt-1 font-heading text-lg font-bold text-foreground">
-                  {inspectedBuild
-                    ? "รายละเอียดสเปกรถแต่ง (Build Sheet)"
-                    : `รายการจองคิวติดตั้ง (${selectedItems.length} รายการ)`}
-                </h2>
-              </div>
-
+        {cartEntries.length > 0 && (
+          <div className="border-b border-border bg-surface px-5 py-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-surface-elevated p-1">
               <button
                 type="button"
-                onClick={closeAll}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-primary hover:text-foreground"
-                aria-label="ปิดหน้าต่างสไลด์"
+                onClick={() => setFulfillmentMode("INSTALL")}
+                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md text-xs font-semibold transition ${
+                  fulfillmentMode === "INSTALL"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
+                <Wrench className="h-3.5 w-3.5 text-primary" />
+                <span>ติดตั้งที่อู่</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode("DELIVERY")}
+                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md text-xs font-semibold transition ${
+                  fulfillmentMode === "DELIVERY"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                <Truck className="h-3.5 w-3.5 text-primary" />
+                <span>จัดส่งถึงบ้าน</span>
               </button>
             </div>
+          </div>
+        )}
 
-            {/* Mode Switcher Tabs inside Drawer */}
-            {inspectedBuild && (
-              <div className="grid grid-cols-2 border-b border-border bg-background px-6 py-2 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setIsCartDrawerOpen(false)}
-                  className={`rounded-lg py-2 ${
-                    !isCartDrawerOpen
-                      ? "bg-primary text-white"
-                      : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  สเปกรถคันนี้ (Build BOM)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectedBuildId(null);
-                    setIsCartDrawerOpen(true);
-                  }}
-                  className="rounded-lg py-2 text-muted hover:text-foreground tabular-nums"
-                >
-                  ตะกร้าจองคิว ({selectedItems.length})
-                </button>
+        <div className="clean-modal-scrollbar flex-1 overflow-y-auto p-5">
+          {cartEntries.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-muted">
+                <ShoppingBag className="h-5 w-5" />
               </div>
-            )}
-
-            {/* Drawer Content Body */}
-            <div className="flex-1 overflow-y-auto p-6">
-              {inspectedBuild && !isCartDrawerOpen ? (
-                /* MODE A: Inspecting a Showcase Build */
-                <div className="space-y-5">
-                  <div className="relative h-52 w-full overflow-hidden rounded-xl border border-border bg-background">
-                    <Image
-                      src={inspectedBuild.heroImage}
-                      alt={inspectedBuild.title}
-                      width={640}
-                      height={400}
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute top-3 left-3 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white">
-                      {inspectedBuild.categoryTag}
-                    </span>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted tabular-nums">
-                      {inspectedBuild.ownerHandle} • ส่งมอบเมื่อ{" "}
-                      {inspectedBuild.completedDate}
-                    </p>
-                    <h3 className="mt-1 font-heading text-xl font-bold text-foreground">
-                      {inspectedBuild.title}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-muted">
-                      {inspectedBuild.summary}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
-                    <div>
-                      <span className="text-muted">Suspension:</span>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {inspectedBuild.stanceSpecs.suspension}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-muted">Wheels & Tires:</span>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {inspectedBuild.stanceSpecs.wheels}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-muted">Brakes:</span>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {inspectedBuild.stanceSpecs.brakes}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-muted">Exhaust / PPF:</span>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {inspectedBuild.stanceSpecs.exhaustOrAero}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-secondary">
-                      รายการอะไหล่ที่ใช้ในคันนี้ (กดเลือกทีละชิ้น หรือเหมาทั้งเซ็ต)
-                    </h4>
-                    <div className="mt-3 space-y-2.5">
-                      {inspectedBuild.partIds.map((pid) => {
-                        const part = CATALOG_ITEMS.find((i) => i.id === pid);
-                        if (!part) return null;
-                        const inCart = selectedItems.some(
-                          (s) => s.id === part.id
-                        );
-                        return (
-                          <div
-                            key={part.id}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3 text-xs"
-                          >
-                            <div>
-                              <p className="font-semibold text-foreground">
-                                {part.name}
-                              </p>
-                              <p className="mt-0.5 text-muted tabular-nums">
-                                ของ {formatTHB(part.partPrice)} + แรง{" "}
-                                {formatTHB(part.laborPrice)} •{" "}
-                                {part.stockStatus === "IN_STOCK"
-                                  ? "มีสต็อกพร้อมติด"
-                                  : part.stockStatus === "PRE_ORDER"
-                                  ? `พรีออเดอร์ ${part.leadTimeDays} วัน`
-                                  : "บริการมาตรฐาน"}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                inCart
-                                  ? removeItem(part.id)
-                                  : addItem(part, false)
-                              }
-                              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                                inCart
-                                  ? "border border-primary text-primary"
-                                  : "bg-primary text-white hover:bg-primary-hover"
-                              }`}
-                            >
-                              {inCart ? "เลือกแล้ว" : "+ เลือกชิ้นนี้"}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+              <p className="mt-4 font-heading text-base font-semibold">
+                ตะกร้าสินค้ายังว่างอยู่
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-muted">
+                เลือกชมโช๊คอัพ ช่วงล่าง เบรก ล้อแม็ก และยาง หรือจองบริการอู่ได้เลย
+              </p>
+              <div className="mt-5 flex w-full max-w-xs flex-col gap-2">
+                <Link
+                  href="/shop"
+                  onClick={closeAll}
+                  className="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-white"
+                >
+                  ไปเลือกชมสินค้า
+                </Link>
+                <Link
+                  href="/booking?mode=service"
+                  onClick={closeAll}
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-surface text-xs font-medium text-foreground"
+                >
+                  จองบริการตรวจเช็คช่วงล่าง
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {hasPreOrder && fulfillmentMode === "INSTALL" && (
+                <div className="flex items-start gap-2 rounded-lg bg-warning/10 p-3 text-xs text-foreground">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                  <span>
+                    มีสินค้า Pre-order วันนัดติดตั้งเร็วที่สุดจะเริ่มในอีก {maxLeadTime} วัน
+                  </span>
                 </div>
-              ) : (
-                /* MODE B: Booking Cart & Live Quotation */
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-border bg-background p-3.5 text-xs">
-                    <span className="text-muted">รุ่นรถที่เลือกปัจจุบัน:</span>
-                    <p className="mt-0.5 font-semibold text-foreground">
-                      {currentVehicle
-                        ? currentVehicle.label
-                        : "ยังไม่ได้ระบุรุ่นรถเฉพาะเจาะจง (สามารถเลือกในหน้าจองได้)"}
-                    </p>
+              )}
+
+              {cartEntries.map(({ item, quantity }) => (
+                <div
+                  key={item.id}
+                  className="flex gap-3 rounded-xl border border-border bg-surface p-3"
+                >
+                  <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-background">
+                    <Image src={item.image} alt={item.name} fill className="object-cover" />
                   </div>
 
-                  {selectedItems.length === 0 ? (
-                    <div className="rounded-xl border border-border bg-background p-8 text-center">
-                      <p className="text-sm font-medium text-foreground">
-                        ยังไม่มีรายการสินค้าในตะกร้าจองคิว
-                      </p>
-                      <p className="mt-1 text-xs text-muted">
-                        เลือกของแต่งจากหน้าแคตตาล็อก หรือดึงสเปกจากหน้าผลงานร้านได้เลย
-                      </p>
+                  <div className="flex min-w-0 flex-1 flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
                       <Link
-                        href="/shop"
+                        href={`/shop/${encodeURIComponent(item.id)}`}
                         onClick={closeAll}
-                        className="mt-4 inline-block rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-primary-hover"
+                        className="line-clamp-2 text-xs font-semibold text-foreground hover:text-primary"
                       >
-                        ไปหน้าเลือกสินค้า & เช็คราคา
+                        {item.name}
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        aria-label="ลบรายการ"
+                        className="text-muted hover:text-primary"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-secondary">
-                          รายการที่เลือก ({selectedItems.length} รายการ)
+
+                    <div className="mt-2 flex items-center justify-between">
+                      <div className="inline-flex items-center rounded-md border border-border bg-background">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, quantity - 1)}
+                          className="inline-flex h-7 w-7 items-center justify-center text-muted hover:text-foreground"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="min-w-7 text-center font-mono text-xs font-semibold tabular-nums">
+                          {quantity}
                         </span>
                         <button
                           type="button"
-                          onClick={clearItems}
-                          className="text-muted transition hover:text-primary"
+                          onClick={() => updateQuantity(item.id, quantity + 1)}
+                          className="inline-flex h-7 w-7 items-center justify-center text-muted hover:text-foreground"
                         >
-                          ล้างทั้งหมด
+                          <Plus className="h-3 w-3" />
                         </button>
                       </div>
 
-                      <ul className="space-y-3">
-                        {selectedItems.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex items-start justify-between gap-3 rounded-xl border border-border bg-background p-3.5 text-xs"
-                          >
-                            <div className="flex gap-3">
-                              <Image
-                                src={item.image}
-                                alt={item.name}
-                                width={64}
-                                height={64}
-                                className="h-14 w-14 shrink-0 rounded-lg object-cover"
-                              />
-                              <div>
-                                <span className="text-[11px] font-semibold text-primary">
-                                  {item.brand} • {item.sku}
-                                </span>
-                                <p className="font-semibold text-foreground">
-                                  {item.name}
-                                </p>
-                                <p className="mt-1 text-muted tabular-nums">
-                                  ของ {formatTHB(item.partPrice)} + ค่าแรง{" "}
-                                  {formatTHB(item.laborPrice)}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              className="text-muted transition hover:text-primary"
-                            >
-                              ลบ
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
+                      <span className="font-mono text-xs font-bold tabular-nums">
+                        {formatTHB(item.partPrice * quantity)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {cartEntries.length > 0 && (
+          <div className="border-t border-border bg-surface p-5">
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between text-muted">
+                <span>รวมค่าสินค้า</span>
+                <span className="font-mono text-foreground">{formatTHB(partsSubtotal)}</span>
+              </div>
+              {fulfillmentMode === "INSTALL" && (
+                <div className="flex justify-between text-muted">
+                  <span>ค่าแรงติดตั้งประเมิน</span>
+                  <span className="font-mono text-foreground">{formatTHB(laborSubtotal)}</span>
                 </div>
               )}
+              <div className="flex items-baseline justify-between border-t border-border pt-2.5 text-sm font-bold">
+                <span>ยอดรวมประเมิน</span>
+                <span className="font-mono text-base text-foreground">{formatTHB(grandTotal)}</span>
+              </div>
             </div>
 
-            {/* Drawer Footer Action */}
-            <div className="border-t border-border bg-background p-6">
-              {inspectedBuild && !isCartDrawerOpen ? (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      loadBuildPreset(
-                        inspectedBuild.vehicleId,
-                        inspectedBuild.partIds
-                      );
-                      closeAll();
-                      router.push("/booking");
-                    }}
-                    className="w-full rounded-full bg-primary py-3.5 text-sm font-semibold text-white transition hover:bg-primary-hover"
-                  >
-                    จองชุดแต่งตามคันนี้ทั้งเซ็ต (Book This Build)
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3 tabular-nums">
-                  <div className="flex justify-between text-xs text-muted">
-                    <span>ยอดประเมินรวม (ของ + ค่าแรง):</span>
-                    <span className="font-semibold text-foreground">
-                      {formatTHB(summary.grandTotal)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm font-bold text-primary">
-                    <span>ยอดโอนมัดจำเพื่อล็อกคิว ERP:</span>
-                    <span>{formatTHB(summary.depositAmount)}</span>
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    สถานะความพร้อมอะไหล่:{" "}
-                    <span className="font-semibold text-secondary">
-                      {summary.overallReadiness}
-                    </span>
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <Link
-                      href="/shop"
-                      onClick={closeAll}
-                      className="rounded-full border border-border bg-surface py-3 text-center text-xs font-semibold text-foreground transition hover:border-primary"
-                    >
-                      เลือกของเพิ่ม
-                    </Link>
-                    <Link
-                      href="/booking"
-                      onClick={closeAll}
-                      className="rounded-full bg-primary py-3 text-center text-xs font-semibold text-white transition hover:bg-primary-hover"
-                    >
-                      ไปหน้าโอนมัดจำ & นัดวัน
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                closeAll();
+                router.push(
+                  fulfillmentMode === "DELIVERY" ? "/booking?mode=delivery" : "/booking?mode=install"
+                );
+              }}
+              className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition hover:bg-primary-hover"
+            >
+              <span>
+                {fulfillmentMode === "INSTALL"
+                  ? "ดำเนินการจองคิวติดตั้ง"
+                  : "ดำเนินการสั่งซื้อจัดส่ง"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
-

@@ -1,601 +1,471 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  CarFront,
+  ClipboardList,
+  Heart,
+  Plus,
+  Search,
+  Trash2,
+  Truck,
+  X,
+} from "lucide-react";
+import { EmptyState } from "@/components/ui/Primitives";
 import { useBooking } from "@/components/booking/BookingContext";
-import { INITIAL_WARRANTIES, VEHICLES, formatTHB } from "@/lib/mock-erp-data";
+import {
+  ErpBookingRecord,
+  VEHICLES,
+  formatTHB,
+} from "@/lib/mock-erp-data";
+import { formatDateTH } from "@/lib/format";
 
-const REPAIR_STAGES = [
-  { step: 1, th: "รับรถเข้าอู่", en: "Vehicle Received" },
-  { step: 2, th: "อยู่ระหว่างซ่อมบำรุง", en: "Work in Progress" },
-  { step: 3, th: "ตรวจเช็คคุณภาพและล้างรถ", en: "Quality Control & Wash" },
-  { step: 4, th: "รถพร้อมส่งมอบ", en: "Ready for Pickup" },
-] as const;
+type SimpleGarageTab = "VEHICLES" | "ORDERS" | "SAVED";
 
-type GarageVehicle = {
-  plate: string;
-  vehicleId: string;
-  model: string;
-  vin: string;
-  lastKm: string;
-  lastService: string;
+const STAGE_LABELS: Record<number, string> = {
+  1: "ยืนยันคิวและเตรียมอะไหล่",
+  2: "กำลังดำเนินการในช่องซ่อม",
+  3: "ตั้งศูนย์ 3D และตรวจเช็คคุณภาพ",
+  4: "พร้อมส่งมอบรถ",
 };
 
 export default function MyGaragePortal() {
-  const { bookings, setSelectedVehicleId } = useBooking();
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [authMode, setAuthMode] = useState<"LOGIN" | "REGISTER">("LOGIN");
-  const [customerProfile, setCustomerProfile] = useState({
-    name: "ธนภัทร อัครเดช",
-    phone: "089-456-7890",
-    email: "thanaphat@ackerman.co.th",
-    taxId: "1100400982115",
-    erpId: "CUS-2026-0194",
-  });
+  const router = useRouter();
+  const {
+    bookings,
+    deliveryOrders,
+    savedItems,
+    toggleSavedItem,
+    myVehicles,
+    addMyVehicle,
+    removeMyVehicle,
+    setPrimaryVehicle,
+    setSelectedVehicleId,
+  } = useBooking();
 
-  const [activeTab, setActiveTab] = useState<
-    "BOOKINGS" | "VEHICLES" | "WARRANTIES"
-  >("BOOKINGS");
-  const [stageOverrides, setStageOverrides] = useState<Record<string, number>>(
-    {}
-  );
+  const [activeTab, setActiveTab] = useState<SimpleGarageTab>("VEHICLES");
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
-  const [myVehicles, setMyVehicles] = useState<GarageVehicle[]>([
-    {
-      plate: "3ขฬ 9911 กรุงเทพมหานคร",
-      vehicleId: "bmw-g20-330e",
-      model: "2024 BMW 3 Series (G20) 330e M Sport",
-      vin: "WBA5E31090G991824",
-      lastKm: "14,850 กม.",
-      lastService: "28/10/2026",
-    },
-    {
-      plate: "9กษ 911 กรุงเทพมหานคร",
-      vehicleId: "porsche-992-carrera",
-      model: "2023 Porsche 911 (992) Carrera S",
-      vin: "WP0ZZZ99ZPS210911",
-      lastKm: "9,400 กม.",
-      lastService: "18/10/2026",
-    },
-  ]);
+  // Booking lookup
+  const [lookupNo, setLookupNo] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookedUpBooking, setLookedUpBooking] = useState<ErpBookingRecord | null>(null);
 
-  const [showAddCar, setShowAddCar] = useState(false);
-  const [newCarPlate, setNewCarPlate] = useState("");
-  const [newCarVehicleId, setNewCarVehicleId] = useState(VEHICLES[2].id);
-  const [newCarVin, setNewCarVin] = useState("");
+  // Add vehicle modal state
+  const [vehMake, setVehMake] = useState("");
+  const [vehModel, setVehModel] = useState("");
+  const [vehChassis, setVehChassis] = useState("");
+  const [vehYear, setVehYear] = useState("2024");
+  const [vehPlate, setVehPlate] = useState("");
 
-  const handleAddCar = (e: React.FormEvent) => {
+  const handleLookupBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCarPlate.trim()) return;
-    const found = VEHICLES.find((v) => v.id === newCarVehicleId) ?? VEHICLES[0];
-    setMyVehicles((prev) => [
-      ...prev,
-      {
-        plate: newCarPlate.trim(),
-        vehicleId: found.id,
-        model: found.label,
-        vin: newCarVin.trim() || "ยังไม่ระบุเลขตัวถัง",
-        lastKm: "0 กม.",
-        lastService: "เพิ่งลงทะเบียนรถใหม่",
-      },
-    ]);
-    setNewCarPlate("");
-    setNewCarVin("");
-    setShowAddCar(false);
+    const clean = lookupNo.trim();
+    if (!clean) return;
+    setLookupLoading(true);
+    setLookupError(null);
+    setLookedUpBooking(null);
+
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(clean)}`);
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.booking) {
+        setLookupError(`ไม่พบหมายเลขการจอง "${clean}"`);
+      } else {
+        setLookedUpBooking(data.booking as ErpBookingRecord);
+      }
+    } catch {
+      setLookupError("ไม่สามารถตรวจสอบสถานะได้ในขณะนี้ กรุณาลองใหม่");
+    } finally {
+      setLookupLoading(false);
+    }
   };
 
-  if (!isAuthenticated) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16 sm:px-6">
-        <div className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
-          <div className="flex gap-2 rounded-xl bg-background p-1 text-xs font-semibold">
+  const handleAddVehicle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vehMake.trim() || !vehModel.trim()) return;
+    const matchedPreset = VEHICLES.find(
+      (v) =>
+        v.make.toLowerCase() === vehMake.trim().toLowerCase() &&
+        v.chassisCode.toLowerCase() === vehChassis.trim().toLowerCase()
+    );
+    addMyVehicle({
+      vehicleId: matchedPreset?.id,
+      make: vehMake.trim(),
+      model: vehModel.trim(),
+      chassisCode: vehChassis.trim().toUpperCase() || "-",
+      year: vehYear.trim() || "2024",
+      licensePlate: vehPlate.trim() || "-",
+    });
+    setVehMake("");
+    setVehModel("");
+    setVehChassis("");
+    setVehPlate("");
+    setAddModalOpen(false);
+  };
+
+  const TABS: { id: SimpleGarageTab; label: string; icon: typeof CarFront; count: number }[] = [
+    { id: "VEHICLES", label: "รถของฉัน", icon: CarFront, count: myVehicles.length },
+    {
+      id: "ORDERS",
+      label: "คิวติดตั้ง & คำสั่งซื้อ",
+      icon: ClipboardList,
+      count: bookings.length + deliveryOrders.length,
+    },
+    { id: "SAVED", label: "สินค้าที่บันทึกไว้", icon: Heart, count: savedItems.length },
+  ];
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Clean 3-Tab Switcher */}
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-border pb-4 no-scrollbar">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
             <button
+              key={tab.id}
               type="button"
-              onClick={() => setAuthMode("LOGIN")}
-              className={`flex-1 rounded-lg py-2 transition ${
-                authMode === "LOGIN"
-                  ? "bg-primary text-white"
-                  : "text-muted hover:text-foreground"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${
+                active
+                  ? "bg-foreground text-background"
+                  : "bg-surface text-muted hover:text-foreground"
               }`}
             >
-              เข้าสู่ระบบ (Login)
+              <Icon className="h-4 w-4" />
+              <span>{tab.label}</span>
+              <span className="font-mono text-[11px] opacity-75">({tab.count})</span>
             </button>
+          );
+        })}
+      </div>
+
+      {/* PART 1: MY VEHICLES */}
+      {activeTab === "VEHICLES" && (
+        <div className="mt-6">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="font-heading text-lg font-bold text-foreground">รถในโรงรถของคุณ</h2>
             <button
               type="button"
-              onClick={() => setAuthMode("REGISTER")}
-              className={`flex-1 rounded-lg py-2 transition ${
-                authMode === "REGISTER"
-                  ? "bg-primary text-white"
-                  : "text-muted hover:text-foreground"
-              }`}
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary-hover"
             >
-              สมัครสมาชิกใหม่ (Register)
+              <Plus className="h-4 w-4" />
+              <span>เพิ่มรถ</span>
             </button>
           </div>
 
-          <h2 className="mt-6 font-heading text-2xl font-bold text-foreground">
-            {authMode === "LOGIN"
-              ? "เข้าสู่ระบบพอร์ทัล My Garage"
-              : "ลงทะเบียนเจ้าของรถ Ackermann"}
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            ซิงค์ประวัติการจองคิว สถานะซ่อมสด และใบรับประกันสินค้าดิจิทัลโดยตรงจากระบบ ERP
-          </p>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setIsAuthenticated(true);
-            }}
-            className="mt-5 space-y-4 text-xs"
-          >
-            {authMode === "REGISTER" && (
-              <div>
-                <label className="block font-medium text-muted">
-                  ชื่อ-นามสกุล
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerProfile.name}
-                  onChange={(e) =>
-                    setCustomerProfile({
-                      ...customerProfile,
-                      name: e.target.value,
-                    })
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block font-medium text-muted">
-                เบอร์โทรศัพท์ หรือ อีเมลที่ลงทะเบียนกับอู่
-              </label>
-              <input
-                type="text"
-                required
-                defaultValue="089-456-7890"
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
+          {myVehicles.length === 0 ? (
+            <div className="mt-6">
+              <EmptyState
+                icon={CarFront}
+                title="ยังไม่มีรถที่บันทึกไว้"
+                description="เพิ่มรุ่นรถของคุณเพื่อให้ระบบช่วยกรองอะไหล่ช่วงล่าง ล้อ และเบรกที่ตรงรุ่นได้ในคลิกเดียว"
+                actionLabel="เพิ่มรถคันแรก"
+                onAction={() => setAddModalOpen(true)}
               />
             </div>
-
-            <div>
-              <label className="block font-medium text-muted">รหัสผ่าน</label>
-              <input
-                type="password"
-                required
-                defaultValue="ackermann123"
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full rounded-full bg-primary py-3 text-sm font-semibold text-white transition hover:bg-primary-hover"
-            >
-              {authMode === "LOGIN"
-                ? "เข้าสู่ระบบ My Garage"
-                : "ยืนยันการสมัครสมาชิก"}
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      {/* Customer Profile Banner (Strictly NO Loyalty Points per Ackermann ERP Policy) */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center">
-        <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-primary">
-            <span className="h-2 w-2 rounded-full bg-primary" />
-            เชื่อมต่อข้อมูลลูกค้าจากระบบ Ackermann ERP
-          </span>
-          <h2 className="mt-2 font-heading text-2xl font-bold text-foreground">
-            คุณ{customerProfile.name} (Customer ID: {customerProfile.erpId})
-          </h2>
-          <p className="mt-1 text-xs text-muted tabular-nums">
-            เบอร์โทรศัพท์: {customerProfile.phone} • เลขผู้เสียภาษีสำหรับใบกำกับภาษีเต็มรูป:{" "}
-            {customerProfile.taxId}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/shop"
-            className="rounded-full border border-border bg-background px-5 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary"
-          >
-            เลือกของแต่งเพิ่ม
-          </Link>
-          <Link
-            href="/booking"
-            className="rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-primary-hover"
-          >
-            + จองคิวติดตั้งใหม่
-          </Link>
-          <button
-            type="button"
-            onClick={() => setIsAuthenticated(false)}
-            className="rounded-full border border-border bg-background px-4 py-2.5 text-xs text-muted transition hover:text-foreground"
-          >
-            สลับบัญชี / ออกจากระบบ
-          </button>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="mt-8 flex flex-wrap gap-2 border-b border-border pb-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab("BOOKINGS")}
-          className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-            activeTab === "BOOKINGS"
-              ? "bg-primary text-white"
-              : "bg-surface text-muted hover:text-foreground"
-          }`}
-        >
-          นัดหมาย & ติดตามสถานะงานซ่อมสด ({bookings.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("VEHICLES")}
-          className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-            activeTab === "VEHICLES"
-              ? "bg-primary text-white"
-              : "bg-surface text-muted hover:text-foreground"
-          }`}
-        >
-          รถยนต์ในโรงรถ (Vehicle Garage) ({myVehicles.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("WARRANTIES")}
-          className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-            activeTab === "WARRANTIES"
-              ? "bg-primary text-white"
-              : "bg-surface text-muted hover:text-foreground"
-          }`}
-        >
-          ใบรับประกันสินค้าดิจิทัล (Digital Warranty) ({INITIAL_WARRANTIES.length})
-        </button>
-      </div>
-
-      {/* Tab 1: Active Bookings & 4-Step ERP Repair Status Tracker */}
-      {activeTab === "BOOKINGS" && (
-        <div className="mt-8 space-y-6">
-          {bookings.map((b) => {
-            const currentStage =
-              stageOverrides[b.bookingNo] ?? b.repairStage;
-
-            return (
-              <article
-                key={b.bookingNo}
-                className="rounded-2xl border border-border bg-surface p-6"
-              >
-                <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 lg:flex-row lg:items-center">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="font-heading text-lg font-bold text-foreground tabular-nums font-mono">
-                        ใบจองคิว #{b.bookingNo}
-                      </span>
-                      <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-0.5 text-xs font-semibold text-emerald-400">
-                        {b.partsReadiness}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted tabular-nums">
-                      ทะเบียน: <strong className="text-foreground">{b.licensePlate}</strong> ({b.vehicleLabel}) • เวลานัด: {b.appointmentDate} ({b.appointmentSlot})
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4">
-                    {/* Minimalist Lead Tech Hotline */}
-                    <div className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs">
-                      <span className="text-[10px] text-muted block">หัวหน้าช่างผู้รับผิดชอบ:</span>
-                      <span className="font-bold text-foreground block">ช่างเอก มอเตอร์สปอร์ต</span>
-                      <span className="text-[11px] text-primary font-mono tabular-nums block">
-                        สายตรง: 082-123-4567
-                      </span>
-                    </div>
-
-                    <Link
-                      href={`/track/${b.bookingNo}`}
-                      className="rounded-full border border-primary bg-background px-4 py-2 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white"
-                    >
-                      เปิด QR ประจำใบงาน
-                    </Link>
-                  </div>
-                </div>
-
-                {/* Minimalist Live Workshop Tracker Status Bar */}
-                <div className="mt-5 rounded-2xl border border-primary/40 bg-gradient-to-r from-primary/10 via-surface to-background p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="relative flex h-3 w-3">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
-                    </span>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {myVehicles.map((v) => (
+                <div
+                  key={v.id}
+                  className="flex flex-col justify-between rounded-xl border border-border bg-surface p-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="text-[11px] text-muted block uppercase tracking-wider font-semibold">
-                        สถานะงานซ่อมปัจจุบัน (Live Workshop Status)
-                      </span>
-                      <p className="font-heading text-sm font-bold text-foreground">
-                        {REPAIR_STAGES[currentStage - 1]?.th} ({REPAIR_STAGES[currentStage - 1]?.en})
+                      <p className="font-mono text-xs font-semibold text-primary">
+                        {v.chassisCode} · ปี {v.year}
                       </p>
+                      <h3 className="mt-1 font-heading text-lg font-bold text-foreground">
+                        {v.make} {v.model}
+                      </h3>
+                      <p className="mt-1 text-xs text-muted">ทะเบียน: {v.licensePlate}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => removeMyVehicle(v.id)}
+                      aria-label="ลบรถ"
+                      className="text-muted hover:text-primary"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
 
-                  <div className="text-left sm:text-right font-mono tabular-nums">
-                    <span className="text-[10px] text-muted block">เวลาส่งมอบประเมิน:</span>
-                    <span className="text-xs font-bold text-emerald-400">
-                      {currentStage === 4 ? "พร้อมส่งมอบทันที" : "วันนี้ 16:30 น. (ตรงเวลา)"}
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrimaryVehicle(v.id);
+                      if (v.vehicleId) {
+                        setSelectedVehicleId(v.vehicleId);
+                        router.push(`/shop?vehicle=${encodeURIComponent(v.vehicleId)}`);
+                      } else {
+                        router.push(`/shop?q=${encodeURIComponent(`${v.make} ${v.model}`)}`);
+                      }
+                    }}
+                    className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-foreground text-xs font-semibold text-background transition hover:opacity-90"
+                  >
+                    ดูอะไหล่ตรงรุ่นนี้
+                  </button>
                 </div>
-
-                {/* 4-Step Sleek Minimal Progress Bar */}
-                <div className="mt-5">
-                  <div className="grid gap-2 sm:grid-cols-4">
-                    {REPAIR_STAGES.map((stage) => {
-                      const done = currentStage >= stage.step;
-                      const current = currentStage === stage.step;
-                      return (
-                        <div
-                          key={stage.step}
-                          className={`rounded-xl border p-3.5 transition ${
-                            current
-                              ? "border-primary bg-background shadow-md shadow-primary/10"
-                              : done
-                              ? "border-border bg-background/80"
-                              : "border-border bg-background/30 opacity-40"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs tabular-nums font-mono">
-                            <span className={`font-bold ${current ? "text-primary" : "text-muted"}`}>
-                              0{stage.step}
-                            </span>
-                            {done && (
-                              <span className="rounded-full bg-primary/20 px-2 py-0.5 text-[9px] font-semibold text-primary">
-                                {current ? "กำลังทำ" : "เสร็จสิ้น"}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 font-heading text-xs font-bold text-foreground">
-                            {stage.th}
-                          </p>
-                          <p className="text-[10px] text-muted">{stage.en}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Items & Deposit Financial Breakdown */}
-                <div className="mt-6 grid gap-6 border-t border-border pt-5 lg:grid-cols-12">
-                  <div className="lg:col-span-7">
-                    <h4 className="text-xs font-semibold text-muted">
-                      รายการอะไหล่และบริการที่ผูกกับใบจอง:
-                    </h4>
-                    <ul className="mt-2 space-y-2 text-xs">
-                      {b.items.map((item, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5 tabular-nums"
-                        >
-                          <div>
-                            <span className="font-medium text-foreground">
-                              {item.name}
-                            </span>
-                            <span className="ml-2 text-muted">({item.sku})</span>
-                          </div>
-                          <span className="font-semibold text-foreground">
-                            {formatTHB(item.partPrice + item.laborPrice)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-background p-4 text-xs tabular-nums lg:col-span-5">
-                    <div className="flex justify-between py-1">
-                      <span className="text-muted">ยอดรวมประเมิน:</span>
-                      <span className="font-semibold text-foreground">
-                        {formatTHB(b.grandTotal)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between py-1 text-primary">
-                      <span>หักเงินมัดจำรับล่วงหน้าแล้ว:</span>
-                      <span className="font-bold">
-                        -{formatTHB(b.depositPaid)}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground">
-                      <span>ยอดคงเหลือชำระวันรับรถ:</span>
-                      <span>{formatTHB(b.remainingBalance)}</span>
-                    </div>
-                    <p className="mt-2 text-[11px] text-muted">
-                      Payment Ref: {b.paymentGatewayRef}
-                    </p>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Tab 2: Registered Customer Vehicles */}
-      {activeTab === "VEHICLES" && (
-        <div className="mt-8">
-          <div className="mb-6 flex items-center justify-between">
-            <p className="text-sm text-muted">
-              เลือกรถของคุณเพื่อกรองของแต่งตรงรุ่นและดึงข้อมูลทะเบียนตอนจองคิวอัตโนมัติ
-            </p>
+      {/* PART 2: BOOKINGS & ORDERS + LIVE LOOKUP */}
+      {activeTab === "ORDERS" && (
+        <div className="mt-6 space-y-6">
+          {/* Quick Lookup by Booking No */}
+          <form
+            onSubmit={handleLookupBooking}
+            className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-4 sm:flex-row"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                type="text"
+                value={lookupNo}
+                onChange={(e) => setLookupNo(e.target.value)}
+                placeholder="ค้นหาสถานะงานซ่อมด้วยหมายเลขการจอง (เช่น BK-20261028-042)"
+                className="h-11 w-full rounded-lg border border-border bg-background pr-4 pl-10 text-sm text-foreground focus:border-foreground focus:outline-none"
+              />
+            </div>
             <button
-              type="button"
-              onClick={() => setShowAddCar(!showAddCar)}
-              className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white transition hover:bg-primary-hover"
+              type="submit"
+              disabled={lookupLoading}
+              className="h-11 shrink-0 rounded-lg bg-primary px-6 text-sm font-semibold text-white disabled:opacity-50"
             >
-              {showAddCar ? "ยกเลิก" : "+ เพิ่มรถยนต์คันใหม่"}
+              {lookupLoading ? "กำลังค้นหา..." : "เช็คสถานะ"}
             </button>
-          </div>
+          </form>
 
-          {showAddCar && (
-            <form
-              onSubmit={handleAddCar}
-              className="mb-6 grid gap-4 rounded-2xl border border-primary/50 bg-surface p-5 sm:grid-cols-4"
-            >
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  เลขทะเบียนรถ
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="เช่น 1กข 9999 กทม."
-                  value={newCarPlate}
-                  onChange={(e) => setNewCarPlate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  รุ่นรถยนต์
-                </label>
-                <select
-                  value={newCarVehicleId}
-                  onChange={(e) => setNewCarVehicleId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
-                >
-                  {VEHICLES.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  เลขตัวถัง (VIN - ถ้ามี)
-                </label>
-                <input
-                  type="text"
-                  placeholder="ระบุ VIN 17 หลัก"
-                  value={newCarVin}
-                  onChange={(e) => setNewCarVin(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground tabular-nums"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover"
-                >
-                  บันทึกรถเข้าโรงรถ
-                </button>
-              </div>
-            </form>
+          {lookupError && (
+            <p className="rounded-lg bg-primary/10 px-4 py-3 text-xs text-primary">
+              {lookupError}
+            </p>
           )}
 
-          <div className="grid gap-6 sm:grid-cols-2">
-            {myVehicles.map((car) => (
-              <div
-                key={car.plate}
-                className="rounded-2xl border border-border bg-surface p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-lg border border-primary/50 bg-background px-3 py-1 font-heading text-base font-bold text-primary tabular-nums">
-                    {car.plate}
-                  </span>
-                  <span className="text-xs text-muted tabular-nums">
-                    เลขไมล์ล่าสุด: {car.lastKm}
-                  </span>
+          {lookedUpBooking && (
+            <div className="rounded-xl border border-primary/40 bg-background p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-mono text-xs font-bold text-primary">
+                    {lookedUpBooking.bookingNo}
+                  </p>
+                  <p className="mt-0.5 font-heading text-base font-bold text-foreground">
+                    {lookedUpBooking.vehicleLabel} ({lookedUpBooking.licensePlate})
+                  </p>
                 </div>
-                <h3 className="mt-4 font-heading text-xl font-bold text-foreground">
-                  {car.model}
-                </h3>
-                <p className="mt-1 text-xs text-muted tabular-nums">
-                  เลขตัวถัง (VIN): {car.vin} • เข้ารับบริการล่าสุด:{" "}
-                  {car.lastService}
-                </p>
-                <div className="mt-5 flex gap-3">
+                <span className="rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success">
+                  {STAGE_LABELS[lookedUpBooking.repairStage] || "กำลังดำเนินการ"}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                วันนัดหมาย: {formatDateTH(lookedUpBooking.appointmentDate)} · ยอดรวม{" "}
+                {formatTHB(lookedUpBooking.grandTotal)}
+              </p>
+            </div>
+          )}
+
+          {/* Bookings List */}
+          <div className="space-y-3">
+            {bookings.map((b) => (
+              <div
+                key={b.bookingNo}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-primary">
+                      {b.bookingNo}
+                    </span>
+                    <span className="rounded-full bg-background px-2.5 py-0.5 text-[11px] font-medium text-foreground border border-border">
+                      {STAGE_LABELS[b.repairStage] || "ยืนยันคิวแล้ว"}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 font-heading text-base font-semibold text-foreground">
+                    {b.vehicleLabel}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    นัดวันที่ {formatDateTH(b.appointmentDate)} ·{" "}
+                    {b.items.map((i) => i.name).join(", ")}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                    {formatTHB(b.grandTotal)}
+                  </span>
                   <Link
-                    href="/shop"
-                    onClick={() => setSelectedVehicleId(car.vehicleId)}
-                    className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white transition hover:bg-primary-hover"
+                    href={`/track/${encodeURIComponent(b.bookingNo)}`}
+                    className="rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:border-foreground/40"
                   >
-                    เลือกดูของแต่งตรงรุ่นคันนี้
+                    ดูสถานะ
                   </Link>
                 </div>
+              </div>
+            ))}
+
+            {deliveryOrders.map((ord) => (
+              <div
+                key={ord.orderNo}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-primary">
+                      {ord.orderNo}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted border border-border">
+                      <Truck className="h-3 w-3" /> จัดส่งถึงบ้าน
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    วันที่สั่ง {ord.createdAt} · {ord.shippingAddress}
+                  </p>
+                </div>
+                <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                  {formatTHB(ord.grandTotal)}
+                </span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Tab 3: Digital Warranty Certificates synced from ERP Warranty Hub */}
-      {activeTab === "WARRANTIES" && (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
-          {INITIAL_WARRANTIES.map((w) => (
-            <article
-              key={w.certNo}
-              className="rounded-2xl border border-border bg-surface p-6"
-            >
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <span className="text-xs font-semibold text-primary tabular-nums">
-                    ใบรับประกัน #{w.certNo}
-                  </span>
-                  <h3 className="mt-1 font-heading text-lg font-bold text-foreground">
-                    {w.productName}
-                  </h3>
-                </div>
-                <span className="rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-semibold text-foreground">
-                  คุ้มครองปกติ (Active)
-                </span>
-              </div>
+      {/* PART 3: SAVED PRODUCTS */}
+      {activeTab === "SAVED" && (
+        <div className="mt-6">
+          {savedItems.length === 0 ? (
+            <EmptyState
+              icon={Heart}
+              title="ยังไม่มีสินค้าที่บันทึกไว้"
+              description="กดไอคอนรูปหัวใจบนสินค้าที่คุณสนใจ เพื่อกลับมาดูภายหลังได้ง่าย ๆ"
+              actionLabel="ไปเลือกดูสินค้า"
+              actionHref="/shop"
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {savedItems.map((item) => (
+                <article
+                  key={item.id}
+                  className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-background"
+                >
+                  <Link
+                    href={`/shop/${encodeURIComponent(item.id)}`}
+                    className="relative aspect-[4/3] w-full bg-surface"
+                  >
+                    <Image src={item.image} alt={item.name} fill className="object-cover" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => toggleSavedItem(item)}
+                    aria-label="นำออก"
+                    className="absolute top-2.5 right-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/90 text-primary"
+                  >
+                    <Heart className="h-4 w-4 fill-current" />
+                  </button>
+                  <Link
+                    href={`/shop/${encodeURIComponent(item.id)}`}
+                    className="flex flex-1 flex-col justify-between p-4"
+                  >
+                    <div>
+                      <p className="text-[11px] text-muted uppercase">{item.brand}</p>
+                      <h3 className="mt-1 line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">
+                        {item.name}
+                      </h3>
+                    </div>
+                    <p className="mt-3 font-mono text-sm font-bold text-foreground tabular-nums">
+                      {formatTHB(item.partPrice)}
+                    </p>
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-xs tabular-nums">
-                <div>
-                  <dt className="text-muted">ทะเบียนรถที่ติดตั้ง:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {w.licensePlate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Serial / DOT Lot:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {w.serialOrDot}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">วันที่ติดตั้ง:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {w.installedDate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">วันหมดอายุรับประกัน:</dt>
-                  <dd className="mt-0.5 font-semibold text-primary">
-                    {w.expiryDate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">เลขไมล์วันติดตั้ง:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {w.installedKm.toLocaleString("th-TH")} กม.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">คุ้มครองถึงเลขไมล์:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {w.maxWarrantyKm.toLocaleString("th-TH")} กม.
-                  </dd>
-                </div>
-              </dl>
-            </article>
-          ))}
+      {/* Small Clean Modal: Add Vehicle */}
+      {addModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => setAddModalOpen(false)}
+        >
+          <form
+            onSubmit={handleAddVehicle}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-2xl border border-border bg-background p-6 shadow-2xl sm:max-w-md sm:rounded-xl"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-heading text-lg font-bold text-foreground">เพิ่มรถของคุณ</h3>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface text-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={vehMake}
+                  onChange={(e) => setVehMake(e.target.value)}
+                  placeholder="ยี่ห้อ เช่น BMW *"
+                  className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  value={vehModel}
+                  onChange={(e) => setVehModel(e.target.value)}
+                  placeholder="รุ่น เช่น M3 *"
+                  className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={vehChassis}
+                  onChange={(e) => setVehChassis(e.target.value)}
+                  placeholder="รหัสตัวถัง เช่น G80"
+                  className="h-11 rounded-lg border border-border bg-surface px-3 font-mono text-sm"
+                />
+                <input
+                  type="text"
+                  value={vehYear}
+                  onChange={(e) => setVehYear(e.target.value)}
+                  placeholder="ปี เช่น 2024"
+                  className="h-11 rounded-lg border border-border bg-surface px-3 font-mono text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                value={vehPlate}
+                onChange={(e) => setVehPlate(e.target.value)}
+                placeholder="ทะเบียนรถ (ไม่บังคับ)"
+                className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white"
+            >
+              บันทึกรถ
+            </button>
+          </form>
         </div>
       )}
     </div>

@@ -2,315 +2,290 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { useAuth } from "./AuthContext";
+import { CheckCircle2, Info, KeyRound, Lock, Mail, Phone, User, X } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthContext";
+
+type AuthMode = "LOGIN_PHONE" | "LOGIN_EMAIL" | "REGISTER" | "FORGOT";
 
 export default function AuthModal() {
   const { isAuthModalOpen, closeAuthModal, loginWithPhone, loginWithEmail, register } =
     useAuth();
 
-  const [mode, setMode] = useState<"PHONE_LOGIN" | "EMAIL_LOGIN" | "REGISTER">(
-    "PHONE_LOGIN"
-  );
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [regName, setRegName] = useState("");
-  const [regPhone, setRegPhone] = useState("");
-  const [regEmail, setRegEmail] = useState("");
-  const [regPlate, setRegPlate] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<AuthMode>("LOGIN_PHONE");
+  const [phone, setPhone] = useState("089-456-7890");
+  const [otp, setOtp] = useState("123456");
+  const [email, setEmail] = useState("thanapat@ackermanngarage.com");
+  const [password, setPassword] = useState("••••••••");
+  const [name, setName] = useState("");
+  const [plate, setPlate] = useState("");
+  const [forgotSent, setForgotSent] = useState(false);
 
   if (!isAuthModalOpen) return null;
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phone) return;
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setOtpSent(true);
-      setOtp("882194"); // Auto fill demo OTP
-    }, 600);
-  };
-
-  const handlePhoneSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    await loginWithPhone(phone, otp);
-    setLoading(false);
-  };
-
-  const handleEmailSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    await loginWithEmail(email, password);
-    setLoading(false);
-  };
-
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    await register({
-      name: regName,
-      phone: regPhone,
-      email: regEmail,
-      licensePlate: regPlate,
-    });
-    setLoading(false);
-  };
-
-  const handleQuickDemoLogin = async () => {
-    setLoading(true);
-    await loginWithPhone("089-456-7890", "882194");
-    setLoading(false);
+    if (mode === "LOGIN_PHONE") {
+      await loginWithPhone(phone, otp);
+    } else if (mode === "LOGIN_EMAIL") {
+      await loginWithEmail(email, password);
+    } else if (mode === "REGISTER") {
+      await register({
+        name: name || "ลูกค้า Ackermann",
+        phone,
+        email,
+        licensePlate: plate,
+      });
+    } else if (mode === "FORGOT") {
+      setForgotSent(true);
+    }
   };
 
   return (
     <div
-      aria-modal="true"
-      role="dialog"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 px-4 backdrop-blur-md"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      onClick={closeAuthModal}
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-white/15 bg-[#121212] p-7 text-foreground shadow-2xl">
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={closeAuthModal}
-          className="absolute top-5 right-5 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-primary hover:text-white"
-        >
-          ✕
-        </button>
-
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center">
-          <Image
-            src="/sites/urban/urban-shield-logo.svg"
-            alt="Ackermann Garage"
-            width={32}
-            height={32}
-            className="h-8 w-8 invert brightness-200"
-          />
-          <h2 className="mt-3 font-heading text-xl font-bold uppercase tracking-wider text-white">
-            Ackermann Garage Portal
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            เข้าสู่ระบบเพื่อเช็คประวัติการแต่งรถ สต็อกอะไหล่ และใบรับประกัน ERP
-          </p>
-        </div>
-
-        {/* Mode Selector Tabs */}
-        <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("PHONE_LOGIN");
-              setOtpSent(false);
-            }}
-            className={`rounded-lg py-2 transition uppercase tracking-wider ${
-              mode === "PHONE_LOGIN" || mode === "EMAIL_LOGIN"
-                ? "bg-primary text-white"
-                : "text-muted hover:text-white"
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("REGISTER")}
-            className={`rounded-lg py-2 transition uppercase tracking-wider ${
-              mode === "REGISTER"
-                ? "bg-primary text-white"
-                : "text-muted hover:text-white"
-            }`}
-          >
-            Register
-          </button>
-        </div>
-
-        {/* 1. Phone OTP Login Form */}
-        {mode === "PHONE_LOGIN" && (
-          <form onSubmit={otpSent ? handlePhoneSubmit : handleSendOtp} className="mt-6 space-y-4">
-            <div>
-              <label className="text-xs font-medium text-neutral-300">
-                เบอร์โทรศัพท์ (เชื่อมประวัติ ERP อัตโนมัติ)
-              </label>
-              <input
-                type="tel"
-                required
-                placeholder="เช่น 089-456-7890"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
+      <div
+        className="w-full max-w-md overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="inline-flex rounded-sm bg-white px-2.5 py-1.5">
+              <Image
+                src="/logo.png"
+                alt="Ackermann Garage"
+                width={1774}
+                height={887}
+                className="h-6 w-auto brightness-0"
               />
             </div>
+            <span className="font-mono text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
+              MEMBER
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={closeAuthModal}
+            aria-label="ปิดหน้าต่าง"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-elevated text-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-            {otpSent && (
-              <div className="rounded-xl border border-primary/40 bg-surface p-3.5">
-                <div className="flex justify-between text-xs">
-                  <span className="font-semibold text-primary">รหัสยืนยัน SMS OTP</span>
-                  <span className="text-[11px] text-muted">รหัสทดสอบ: 882194</span>
-                </div>
-                <input
-                  type="text"
-                  required
-                  placeholder="กรอกรหัส 6 หลัก"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className="mt-2 w-full rounded-lg border border-border bg-background px-4 py-2.5 text-center font-mono text-base tracking-widest text-white focus:border-primary focus:outline-none"
-                />
-              </div>
-            )}
+        <div className="p-5">
+          {/* Transparent Demo Auth Notice */}
+          <div className="mb-4 flex items-start gap-2 rounded-md border border-border bg-background p-3 text-[11px] text-muted">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              โหมดทดสอบสมาชิก (Demo Session): ข้อมูลบัญชีจัดเก็บในเบราว์เซอร์นี้เพื่อจำรถและที่อยู่จัดส่ง
+            </span>
+          </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-full bg-primary py-3 text-sm font-semibold tracking-wide text-white uppercase transition hover:bg-primary-hover disabled:opacity-50"
-            >
-              {loading
-                ? "กำลังดำเนินการ..."
-                : otpSent
-                ? "ยืนยันรหัส & เข้าสู่ระบบ"
-                : "ส่งรหัส SMS OTP (เข้าสู่ระบบทันที)"}
-            </button>
-
-            <div className="flex justify-between pt-1 text-xs text-muted">
+          {/* Mode Tabs */}
+          {mode !== "FORGOT" && (
+            <div className="grid grid-cols-3 gap-1.5 rounded-md border border-border bg-background p-1 text-xs">
               <button
                 type="button"
-                onClick={() => setMode("EMAIL_LOGIN")}
-                className="hover:text-primary"
+                onClick={() => setMode("LOGIN_PHONE")}
+                className={`rounded-sm py-2 font-medium transition ${
+                  mode === "LOGIN_PHONE"
+                    ? "bg-primary text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
-                เข้าสู่ระบบด้วย Email แทน →
+                เบอร์โทร
               </button>
+              <button
+                type="button"
+                onClick={() => setMode("LOGIN_EMAIL")}
+                className={`rounded-sm py-2 font-medium transition ${
+                  mode === "LOGIN_EMAIL"
+                    ? "bg-primary text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                อีเมล
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("REGISTER")}
+                className={`rounded-sm py-2 font-medium transition ${
+                  mode === "REGISTER"
+                    ? "bg-primary text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                สมัครสมาชิก
+              </button>
+            </div>
+          )}
+
+          {mode === "FORGOT" ? (
+            <form onSubmit={handleSubmit} className="mt-2 space-y-4">
+              <h3 className="font-heading text-base font-semibold text-foreground">
+                กู้คืนรหัสผ่าน (Password Recovery)
+              </h3>
+              {forgotSent ? (
+                <div className="flex items-start gap-2.5 rounded-md border border-success/30 bg-success/10 p-3.5 text-xs text-foreground">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                  <span>
+                    ส่งคำขอกู้คืนรหัสผ่านจำลองไปยัง <strong>{email}</strong> เรียบร้อยแล้ว
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs text-muted">
+                    กรอกอีเมลที่ใช้สมัครสมาชิก ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่เมื่อเชื่อมต่อ Real Auth API
+                  </p>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 text-sm text-foreground"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-foreground"
+                  >
+                    ส่งลิงก์ตั้งรหัสผ่านใหม่
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {
-                  setPhone("089-456-7890");
-                  setOtpSent(true);
-                  setOtp("882194");
+                  setForgotSent(false);
+                  setMode("LOGIN_EMAIL");
                 }}
-                className="text-primary hover:underline"
+                className="w-full text-center text-xs text-muted hover:text-foreground"
               >
-                กรอกเบอร์ตัวอย่าง
+                กลับไปหน้าเข้าสู่ระบบ
               </button>
-            </div>
-          </form>
-        )}
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+              {mode === "LOGIN_PHONE" && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted">เบอร์โทรศัพท์</label>
+                    <div className="relative">
+                      <Phone className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 font-mono text-sm text-foreground"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted">รหัส OTP (Demo: 123456)</label>
+                    <div className="relative">
+                      <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                      <input
+                        type="text"
+                        required
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 font-mono text-sm text-foreground"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
-        {/* 2. Email + Password Login Form */}
-        {mode === "EMAIL_LOGIN" && (
-          <form onSubmit={handleEmailSubmit} className="mt-6 space-y-4">
-            <div>
-              <label className="text-xs font-medium text-neutral-300">
-                อีเมล (Email Address)
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="your-email@ackermanngarage.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
-              />
-            </div>
+              {mode === "LOGIN_EMAIL" && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted">อีเมล</label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 text-sm text-foreground"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs text-muted">รหัสผ่าน</label>
+                      <button
+                        type="button"
+                        onClick={() => setMode("FORGOT")}
+                        className="text-xs text-primary hover:underline"
+                      >
+                        ลืมรหัสผ่าน?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                      <input
+                        type="password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 text-sm text-foreground"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
-            <div>
-              <label className="text-xs font-medium text-neutral-300">
-                รหัสผ่าน (Password)
-              </label>
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
-              />
-            </div>
+              {mode === "REGISTER" && (
+                <>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="ชื่อ-นามสกุล *"
+                      className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 text-sm text-foreground"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Phone className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="เบอร์โทรศัพท์ *"
+                      className="h-11 w-full rounded-md border border-border bg-surface-elevated pr-3 pl-9 font-mono text-sm text-foreground"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={plate}
+                    onChange={(e) => setPlate(e.target.value)}
+                    placeholder="ทะเบียนรถ (ไม่บังคับ)"
+                    className="h-11 w-full rounded-md border border-border bg-surface-elevated px-3 text-sm text-foreground"
+                  />
+                </>
+              )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-full bg-primary py-3 text-sm font-semibold tracking-wide text-white uppercase transition hover:bg-primary-hover disabled:opacity-50"
-            >
-              {loading ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ (Sign In)"}
-            </button>
-
-            <div className="text-center pt-1 text-xs text-muted">
               <button
-                type="button"
-                onClick={() => setMode("PHONE_LOGIN")}
-                className="text-primary hover:underline"
+                type="submit"
+                className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white transition hover:bg-primary-hover"
               >
-                ← เปลี่ยนไปใช้ล็อกอินด้วยเบอร์โทรศัพท์ (SMS OTP)
+                {mode === "REGISTER" ? "สร้างบัญชีสมาชิก" : "เข้าสู่ระบบ"}
               </button>
-            </div>
-          </form>
-        )}
-
-        {/* 3. Register New Member Form */}
-        {mode === "REGISTER" && (
-          <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-3.5">
-            <div>
-              <label className="text-xs font-medium text-neutral-300">ชื่อ-นามสกุล</label>
-              <input
-                type="text"
-                required
-                placeholder="เช่น คุณกิตติพงศ์ วงศ์สวัสดิ์"
-                value={regName}
-                onChange={(e) => setRegName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-neutral-300">เบอร์โทรศัพท์</label>
-              <input
-                type="tel"
-                required
-                placeholder="08X-XXX-XXXX"
-                value={regPhone}
-                onChange={(e) => setRegPhone(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-neutral-300">
-                เลขทะเบียนรถ (เชื่อมประวัติ ERP ทันที)
-              </label>
-              <input
-                type="text"
-                placeholder="เช่น 3ขฬ 9911 กรุงเทพมหานคร"
-                value={regPlate}
-                onChange={(e) => setRegPlate(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-white placeholder:text-muted focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-2 w-full rounded-full bg-primary py-3 text-sm font-semibold tracking-wide text-white uppercase transition hover:bg-primary-hover disabled:opacity-50"
-            >
-              {loading ? "กำลังสร้างบัญชี..." : "ลงทะเบียนและเชื่อม ERP"}
-            </button>
-          </form>
-        )}
-
-        {/* Quick Demo Customer Login Button */}
-        <div className="mt-6 border-t border-border pt-4">
-          <button
-            type="button"
-            onClick={handleQuickDemoLogin}
-            className="w-full rounded-xl border border-border bg-surface py-2.5 text-xs font-medium text-neutral-300 transition hover:border-primary hover:text-white"
-          >
-            ⚡ ทดลองเข้าสู่ระบบด้วยบัญชีลูกค้าตัวอย่าง (คุณธนภัทร - BMW G87)
-          </button>
+            </form>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

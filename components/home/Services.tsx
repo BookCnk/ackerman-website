@@ -1,75 +1,112 @@
-import Image from "next/image";
-import SectionHeading from "./SectionHeading";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CalendarCheck,
+  Compass,
+  Gauge,
+  MessageCircle,
+  SlidersHorizontal,
+} from "lucide-react";
 
-const SERVICES = [
+const WORKSHOP_SERVICES = [
   {
-    image: "/images/service-1.webp",
-    title: "ช่วงล่าง & โช๊คอัพ",
-    description:
-      "อัพเกรดและซ่อมบำรุงช่วงล่างครบวงจร โช๊คอัพ สปริง บูช ลูกหมาก พร้อม Wheel Alignment และ Wheel Balancing โดยช่างเฉพาะทาง",
+    icon: Gauge,
+    title: "ตรวจเช็คช่วงล่าง 24 จุด",
+    price: "ฟรี",
+    description: "ตรวจเช็คลูกหมาก บูช โช๊คอัพ และระบบเบรกอย่างละเอียดพร้อมคำแนะนำก่อนตัดสินใจ",
   },
   {
-    image: "/images/service-2.webp",
-    title: "ฟิล์มกระจก & ฟิล์มใส (PPF)",
-    description:
-      "ฟิล์มกรองแสง UV ลดความร้อนภายในห้องโดยสาร และฟิล์มใส PPF ติดตัวถังป้องกันรอยขีดข่วนและสีร่อนจากเศษหินระหว่างการขับขี่",
+    icon: Compass,
+    title: "ตั้งศูนย์ 3D ความละเอียดสูง",
+    price: "เริ่มต้น ฿2,500",
+    description: "ตั้งค่า Camber, Caster, Toe แม่นยำสำหรับรถยุโรปและรถสปอร์ต",
   },
   {
-    image: "/images/service-3.webp",
-    title: "แลปสี & เปลี่ยนสีรถ",
-    description:
-      "Vinyl Wrap คุณภาพสูง เปลี่ยนสีรถหรือเพิ่มลายได้โดยไม่ต้องพ่นสี ถอดออกได้เมื่อต้องการโดยไม่ทำลายสีเดิม มีสีและ Finish ให้เลือกหลายร้อยแบบ",
-  },
-  {
-    image: "/images/service-4.webp",
-    title: "Body Kit & ชิ้นส่วนภายนอก",
-    description:
-      "ชุดแต่ง Body Kit สเกิร์ตหน้า-หลัง ข้าง สปอยเลอร์ และชิ้นส่วนตกแต่งภายนอก สไตล์ Sport หรือ Luxury ตามต้องการ",
-  },
-  {
-    image: "/images/service-5.webp",
-    title: "ระบบเครื่องยนต์ & ท่อ",
-    description:
-      "เปลี่ยนกรองอากาศ Cold Air Intake ท่อไอเสีย และอุปกรณ์เสริมสมรรถนะ เพิ่มความสนุกในการขับขี่และเสียงไอเสียที่ดุดันขึ้น",
-  },
-  {
-    image: "/images/service-6.webp",
-    title: "ตกแต่งภายใน",
-    description:
-      "อัพเกรดห้องโดยสารด้วยพวงมาลัยสปอร์ต เบาะปรับได้ พรม แผงประตู และอุปกรณ์ตกแต่งภายในสไตล์ Racing หรือ Luxury",
+    icon: SlidersHorizontal,
+    title: "ติดตั้งโช๊คอัพ & Corner Balance",
+    price: "เริ่มต้น ฿3,500",
+    description: "เซ็ตความสูง ปรับค่าหนืด และชั่งบาลานซ์น้ำหนัก 4 ล้อตามสไตล์การขับขี่",
   },
 ];
 
 export default function Services() {
   return (
-    <section id="services" className="bg-surface py-20 lg:py-28">
+    <section id="services" className="bg-background py-16 text-foreground lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          subtitle="ยินดีต้อนรับสู่ Ackermann Garage"
-          title="บริการตกแต่งรถครบวงจร"
-          description="ครอบคลุมทุกงานตกแต่งรถ ตั้งแต่ช่วงล่าง ฟิล์ม แลปสี Body Kit ไปจนถึงอุปกรณ์ภายใน ด้วยสินค้าคุณภาพและช่างผู้เชี่ยวชาญเฉพาะทาง"
-        />
-        <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((service) => (
-            <article
-              key={service.title}
-              className="group overflow-hidden rounded-xl border border-border bg-background"
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+              บริการศูนย์ช่วงล่างและตั้งศูนย์
+            </h2>
+            <p className="mt-1.5 text-sm text-muted">
+              ยังไม่ต้องซื้ออะไหล่ก็สามารถจองคิวเข้ามาตรวจเช็คหรือตั้งศูนย์ได้โดยตรง
+            </p>
+          </div>
+          <Link
+            href="/booking?mode=service"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover"
+          >
+            <CalendarCheck className="h-4 w-4" />
+            <span>จองคิวบริการอู่</span>
+          </Link>
+        </div>
+
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {WORKSHOP_SERVICES.map((svc) => {
+            const Icon = svc.icon;
+            return (
+              <Link
+                key={svc.title}
+                href="/booking?mode=service"
+                className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 transition hover:border-foreground/30"
+              >
+                <div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-background text-primary border border-border">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-4 font-heading text-lg font-semibold text-foreground transition group-hover:text-primary">
+                    {svc.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{svc.description}</p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-sm">
+                  <span className="font-mono font-semibold text-foreground">{svc.price}</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                    จองคิว <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Scenario E: Not sure where to start? Talk to a Specialist */}
+        <div className="mt-10 flex flex-col items-start justify-between gap-5 rounded-xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:p-8">
+          <div>
+            <h3 className="font-heading text-xl font-bold text-foreground">
+              ยังไม่แน่ใจว่าจะเริ่มแต่งช่วงล่างหรือล้อชุดไหนดี?
+            </h3>
+            <p className="mt-1 text-sm text-muted">
+              บอกรุ่นรถและสไตล์การขับขี่ของคุณ ทีมช่าง Ackermann ยินดีแนะนำชุดที่ลงตัวและคุ้มค่าที่สุดให้ฟรี
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-3">
+            <a
+              href="https://line.me"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-foreground px-5 text-sm font-semibold text-background transition hover:opacity-90"
             >
-              <div className="overflow-hidden">
-                <Image
-                  src={service.image}
-                  alt={service.title}
-                  width={640}
-                  height={420}
-                  className="h-52 w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
-              <div className="p-6">
-                <h3 className="font-heading text-xl font-semibold">{service.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-muted">{service.description}</p>
-              </div>
-            </article>
-          ))}
+              <MessageCircle className="h-4 w-4" />
+              <span>ปรึกษาช่างผ่าน LINE</span>
+            </a>
+            <Link
+              href="/booking?mode=service"
+              className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground transition hover:border-foreground/40"
+            >
+              <span>จองเช็คช่วงล่างฟรี</span>
+            </Link>
+          </div>
         </div>
       </div>
     </section>

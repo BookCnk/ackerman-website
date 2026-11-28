@@ -1,279 +1,154 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Layers, Wrench } from "lucide-react";
 import { useBooking } from "@/components/booking/BookingContext";
 import {
   CATALOG_ITEMS,
-  CatalogItem,
   SHOWCASE_BUILDS,
-  ShowcaseBuild,
-  VEHICLES,
+  calculateDeposit,
   formatTHB,
 } from "@/lib/mock-erp-data";
 
 export default function ShowcaseContent() {
   const router = useRouter();
-  const { addItem, setSelectedVehicleId } = useBooking();
-  const [vehicleFilter, setVehicleFilter] = useState<string>("ALL");
-  const [activePhotoMap, setActivePhotoMap] = useState<Record<string, string>>({});
+  const { loadBuildPreset } = useBooking();
+  const [activeFilter, setActiveFilter] = useState<string>("ALL");
 
-  // Drawer state for "Clone This Build" customizer
-  const [activeDrawerBuild, setActiveDrawerBuild] = useState<ShowcaseBuild | null>(null);
-  const [selectedPartIds, setSelectedPartIds] = useState<string[]>([]);
-
-  const builds = SHOWCASE_BUILDS.filter(
-    (b) => vehicleFilter === "ALL" || b.vehicleId === vehicleFilter
-  );
-
-  const openCloneDrawer = (build: ShowcaseBuild) => {
-    setActiveDrawerBuild(build);
-    setSelectedPartIds([...build.partIds]);
-  };
-
-  const closeCloneDrawer = () => {
-    setActiveDrawerBuild(null);
-  };
-
-  const togglePartSelection = (partId: string) => {
-    setSelectedPartIds((prev) =>
-      prev.includes(partId) ? prev.filter((id) => id !== partId) : [...prev, partId]
+  const brandFilters = useMemo(() => {
+    const brands = Array.from(
+      new Set(
+        SHOWCASE_BUILDS.map((b) => {
+          const words = b.vehicleLabel.split(" ");
+          return words[1] || words[0];
+        })
+      )
     );
-  };
+    return ["ALL", ...brands];
+  }, []);
 
-  const handleConfirmCloneToBooking = () => {
-    if (!activeDrawerBuild) return;
-    setSelectedVehicleId(activeDrawerBuild.vehicleId);
-
-    const partsToAdd = activeDrawerBuild.partIds
-      .filter((id) => selectedPartIds.includes(id))
-      .map((id) => CATALOG_ITEMS.find((item) => item.id === id))
-      .filter((item): item is CatalogItem => Boolean(item));
-
-    partsToAdd.forEach((item) => {
-      addItem(item, false);
-    });
-
-    closeCloneDrawer();
-    router.push("/booking");
-  };
+  const filteredBuilds = useMemo(() => {
+    if (activeFilter === "ALL") return SHOWCASE_BUILDS;
+    return SHOWCASE_BUILDS.filter((b) =>
+      b.vehicleLabel.toLowerCase().includes(activeFilter.toLowerCase())
+    );
+  }, [activeFilter]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      {/* Filter Bar */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Fitment & Build Gallery (แกลเลอรีผลงานแต่งจริง)
-          </p>
-          <h2 className="mt-1 font-heading text-xl font-bold">
-            เลือกชมผลงานแต่งรถระดับมาสเตอร์พีซ แล้วกดเลือกชิ้นส่วนแต่งตามได้ทันที
-          </h2>
-        </div>
-
-        <div className="w-full sm:w-72">
-          <select
-            aria-label="กรองผลงานตามรุ่นรถ"
-            value={vehicleFilter}
-            onChange={(e) => setVehicleFilter(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-          >
-            <option value="ALL">แสดงผลงานทุกรุ่นรถ ({SHOWCASE_BUILDS.length} คัน)</option>
-            {VEHICLES.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </div>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Brand Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {brandFilters.map((brand) => {
+          const active = activeFilter === brand;
+          return (
+            <button
+              key={brand}
+              type="button"
+              onClick={() => setActiveFilter(brand)}
+              className={`rounded-md border px-3.5 py-2 font-mono text-xs font-medium uppercase transition ${
+                active
+                  ? "border-primary bg-primary text-foreground"
+                  : "border-border bg-surface text-muted hover:border-foreground/30 hover:text-foreground"
+              }`}
+            >
+              {brand === "ALL" ? `ทั้งหมด (${SHOWCASE_BUILDS.length})` : brand}
+            </button>
+          );
+        })}
       </div>
 
       {/* Build Cards */}
-      <div className="mt-8 flex flex-col gap-12">
-        {builds.map((build) => {
-          const buildItems = build.partIds
-            .map((id) => CATALOG_ITEMS.find((item) => item.id === id))
-            .filter((item): item is CatalogItem => Boolean(item));
-
-          const grandTotal = buildItems.reduce(
-            (sum, item) => sum + item.partPrice + item.laborPrice,
-            0
-          );
-          const activeImg = activePhotoMap[build.id] ?? build.heroImage;
+      <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {filteredBuilds.map((build) => {
+          const parts = build.partIds
+            .map((id) => CATALOG_ITEMS.find((i) => i.id === id))
+            .filter((i): i is NonNullable<typeof i> => Boolean(i));
+          const calc = calculateDeposit(parts);
 
           return (
             <article
               key={build.id}
-              className="overflow-hidden rounded-3xl border border-border bg-surface shadow-lg transition hover:border-primary/50"
+              className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface transition hover:border-primary/50"
             >
-              <div className="grid lg:grid-cols-12">
-                {/* Left Column: Visual Gallery + Quick Stance Specs */}
-                <div className="flex flex-col justify-between border-b border-border bg-background p-6 lg:col-span-5 lg:border-r lg:border-b-0">
-                  <div>
-                    <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl">
-                      <Image
-                        src={activeImg}
-                        alt={build.title}
-                        fill
-                        className="object-cover transition duration-500"
-                        unoptimized
-                      />
-                      <span className="absolute top-3 left-3 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white shadow">
-                        {build.categoryTag}
-                      </span>
-                    </div>
+              <Link
+                href={`/gallery/${encodeURIComponent(build.id)}`}
+                className="relative aspect-[16/10] w-full overflow-hidden bg-surface-elevated"
+              >
+                <Image
+                  src={build.heroImage}
+                  alt={build.title}
+                  fill
+                  className="object-cover transition duration-500 group-hover:scale-105"
+                />
+                <span className="absolute top-3 left-3 rounded-sm border border-primary/40 bg-background/85 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary backdrop-blur">
+                  {build.categoryTag}
+                </span>
+              </Link>
 
-                    {/* Thumbnail Switcher */}
-                    <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
-                      {build.galleryImages.map((imgUrl, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() =>
-                            setActivePhotoMap((prev) => ({
-                              ...prev,
-                              [build.id]: imgUrl,
-                            }))
-                          }
-                          className={`relative h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition ${
-                            activeImg === imgUrl
-                              ? "border-primary scale-105"
-                              : "border-border opacity-70 hover:opacity-100"
-                          }`}
-                        >
-                          <Image
-                            src={imgUrl}
-                            alt={`${build.title} มุมที่ ${idx + 1}`}
-                            fill
-                            className="object-cover"
-                            unoptimized
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div>
+                  <p className="font-mono text-[11px] text-muted tabular-nums">
+                    ส่งมอบ {build.completedDate} · {build.vehicleLabel}
+                  </p>
+                  <Link href={`/gallery/${encodeURIComponent(build.id)}`}>
+                    <h2 className="mt-1.5 font-heading text-lg font-semibold text-foreground transition group-hover:text-primary">
+                      {build.title}
+                    </h2>
+                  </Link>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted">
+                    {build.summary}
+                  </p>
 
-                  {/* Quick-Spec Fitment Matrix */}
-                  <div className="mt-6 grid grid-cols-2 gap-3 rounded-2xl border border-border bg-surface p-4 text-xs font-mono tabular-nums">
-                    <div>
-                      <span className="text-[11px] text-muted block">ช่วงล่าง (Suspension):</span>
-                      <p className="mt-0.5 font-bold text-foreground truncate">
-                        {build.stanceSpecs.suspension}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[11px] text-muted block">ล้อและยาง (Wheels/Tires):</span>
-                      <p className="mt-0.5 font-bold text-foreground truncate">
-                        {build.stanceSpecs.wheels}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[11px] text-muted block">ระบบเบรก (Brakes):</span>
-                      <p className="mt-0.5 font-bold text-foreground truncate">
-                        {build.stanceSpecs.brakes}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[11px] text-muted block">ระบบไอเสีย / ชุดแต่ง:</span>
-                      <p className="mt-0.5 font-bold text-foreground truncate">
-                        {build.stanceSpecs.exhaustOrAero}
-                      </p>
-                    </div>
+                  <div className="mt-4 space-y-1.5 rounded-md border border-border bg-background p-3 text-xs">
+                    <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-foreground">
+                      <Layers className="h-3.5 w-3.5 text-primary" />
+                      <span>BUILD SHEET ({parts.length} รายการ)</span>
+                    </p>
+                    <p className="line-clamp-1 text-muted">
+                      <span className="text-foreground">ช่วงล่าง:</span>{" "}
+                      {build.stanceSpecs.suspension}
+                    </p>
+                    <p className="line-clamp-1 text-muted">
+                      <span className="text-foreground">ล้อ/ยาง:</span>{" "}
+                      {build.stanceSpecs.wheels}
+                    </p>
+                    <p className="line-clamp-1 text-muted">
+                      <span className="text-foreground">เบรก:</span>{" "}
+                      {build.stanceSpecs.brakes}
+                    </p>
                   </div>
                 </div>
 
-                {/* Right Column: Build Story + BOM Parts Breakdown + Book This Build CTA */}
-                <div className="flex flex-col justify-between p-6 sm:p-8 lg:col-span-7">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
-                      <span className="font-semibold text-secondary">
-                        เจ้าของรถ: {build.ownerHandle}
-                      </span>
-                      <span>ส่งมอบเรียบร้อยเมื่อ: {build.completedDate}</span>
-                    </div>
-
-                    <h3 className="mt-2 font-heading text-2xl font-bold text-foreground sm:text-3xl">
-                      {build.title}
-                    </h3>
-                    <p className="mt-3 text-sm leading-relaxed text-muted">
-                      {build.summary}
-                    </p>
-
-                    {/* Bill of Materials (BOM) Table */}
-                    <div className="mt-6">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
-                          รายการอะไหล่และบริการที่ใช้ในคันนี้ (Parts Breakdown / BOM)
-                        </h4>
-                        <span className="text-xs text-muted tabular-nums">
-                          {buildItems.length} รายการ
-                        </span>
-                      </div>
-
-                      <div className="mt-3 divide-y divide-border rounded-2xl border border-border bg-background">
-                        {buildItems.map((part) => (
-                          <div
-                            key={part.id}
-                            className="flex flex-col justify-between gap-2 p-3.5 text-xs sm:flex-row sm:items-center"
-                          >
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold text-foreground">
-                                  {part.name}
-                                </span>
-                                <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-emerald-400 tabular-nums">
-                                  {part.stockStatus === "IN_STOCK"
-                                    ? "พร้อมติดตั้ง"
-                                    : `พรีออเดอร์ ${part.leadTimeDays} วัน`}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 text-muted tabular-nums font-mono">
-                                รหัส SKU: {part.sku} • ประกันศูนย์ {part.warrantyMonths} เดือน
-                              </p>
-                            </div>
-                            <div className="text-right tabular-nums">
-                              <p className="font-bold text-foreground font-mono text-sm">
-                                {formatTHB(part.partPrice + part.laborPrice)}
-                              </p>
-                              <p className="text-[10px] text-emerald-400 font-medium">
-                                ✓ รวมติดตั้งแล้ว
-                              </p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                <div className="mt-5 border-t border-border pt-4">
+                  <div className="flex items-baseline justify-between font-mono tabular-nums">
+                    <span className="text-xs text-muted">งบประเมินทั้งเซ็ต</span>
+                    <span className="text-lg font-bold text-foreground">
+                      {formatTHB(calc.grandTotal)}
+                    </span>
                   </div>
 
-                  {/* Bottom Summary & Conversion Bar */}
-                  <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-primary/40 bg-background p-4 sm:flex-row sm:items-center">
-                    <div className="tabular-nums font-mono">
-                      <p className="text-xs text-muted">
-                        งบประมาณทั้งเซ็ต ({buildItems.length} รายการ รวมบริการติดตั้ง):
-                      </p>
-                      <div className="mt-0.5 text-2xl font-extrabold text-primary">
-                        {formatTHB(grandTotal)}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => openCloneDrawer(build)}
-                        className="rounded-full border border-border bg-surface px-5 py-2.5 text-xs font-bold text-foreground transition hover:border-primary hover:text-primary"
-                      >
-                        ปรับแต่งชิ้นส่วนเอง (Customize)
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openCloneDrawer(build)}
-                        className="rounded-full bg-primary px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-primary/25 transition hover:bg-primary-hover"
-                      >
-                        แต่งตามสเปกคันนี้ (Clone This Build) →
-                      </button>
-                    </div>
+                  <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+                    <Link
+                      href={`/gallery/${encodeURIComponent(build.id)}`}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-border bg-surface-elevated text-xs font-medium text-foreground transition hover:border-foreground/40"
+                    >
+                      <span>ดู Build Sheet</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        loadBuildPreset(build.vehicleId, build.partIds, parts);
+                        router.push("/booking");
+                      }}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-primary text-xs font-semibold text-foreground transition hover:bg-primary-hover"
+                    >
+                      <Wrench className="h-3.5 w-3.5" />
+                      <span>แต่งตามคันนี้</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -281,103 +156,6 @@ export default function ShowcaseContent() {
           );
         })}
       </div>
-
-      {/* Slide-over Drawer: "Clone This Build" Part Customizer */}
-      {activeDrawerBuild && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm animate-fade-in">
-          <div className="relative flex h-full w-full max-w-lg flex-col justify-between border-l border-border bg-surface p-6 shadow-2xl">
-            <div>
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                    BOM Package Customizer
-                  </span>
-                  <h3 className="font-heading text-lg font-bold text-foreground">
-                    เลือกชิ้นส่วนแต่งตาม {activeDrawerBuild.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeCloneDrawer}
-                  className="rounded-lg border border-border p-2 text-muted transition hover:text-foreground"
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-
-              {/* Part Checkbox List */}
-              <div className="mt-4 space-y-3 max-h-[55vh] overflow-y-auto pr-1">
-                {activeDrawerBuild.partIds.map((partId) => {
-                  const part = CATALOG_ITEMS.find((c) => c.id === partId);
-                  if (!part) return null;
-                  const isChecked = selectedPartIds.includes(part.id);
-                  const itemTotal = part.partPrice + part.laborPrice;
-
-                  return (
-                    <label
-                      key={part.id}
-                      className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition ${
-                        isChecked
-                          ? "border-primary bg-primary/10"
-                          : "border-border bg-background opacity-60 hover:opacity-100"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => togglePartSelection(part.id)}
-                        className="mt-1 h-4 w-4 rounded border-border accent-primary"
-                      />
-                      <div className="flex-1">
-                        <span className="text-xs font-semibold text-foreground block">
-                          {part.name}
-                        </span>
-                        <span className="text-[11px] text-muted font-mono block">
-                          SKU: {part.sku} • {part.category}
-                        </span>
-                        <span className="text-xs font-bold text-primary tabular-nums font-mono block mt-1">
-                          {formatTHB(itemTotal)} (รวมติดตั้ง)
-                        </span>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Drawer Bottom Action */}
-            <div className="border-t border-border pt-4">
-              <div className="flex items-center justify-between text-xs font-mono tabular-nums mb-3">
-                <span className="text-muted">
-                  ยอดรวม ({selectedPartIds.length} ชิ้นที่เลือก):
-                </span>
-                <span className="text-xl font-extrabold text-primary">
-                  {formatTHB(
-                    activeDrawerBuild.partIds
-                      .filter((id) => selectedPartIds.includes(id))
-                      .map((id) => CATALOG_ITEMS.find((item) => item.id === id))
-                      .filter((item): item is CatalogItem => Boolean(item))
-                      .reduce((sum, item) => sum + item.partPrice + item.laborPrice, 0)
-                  )}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                disabled={selectedPartIds.length === 0}
-                onClick={handleConfirmCloneToBooking}
-                className="w-full rounded-full bg-primary py-3.5 text-xs font-bold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-hover disabled:opacity-50"
-              >
-                ส่งรายการที่เลือกเข้าหน้าจองคิวมัดจำทันที →
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

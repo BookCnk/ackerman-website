@@ -2,280 +2,785 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useBooking } from "@/components/booking/BookingContext";
+import { useSearchParams } from "next/navigation";
 import {
-  CATALOG_ITEMS,
-  ErpBookingRecord,
-  VEHICLES,
-  calculateDeposit,
-  formatTHB,
-} from "@/lib/mock-erp-data";
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Copy,
+  CreditCard,
+  QrCode,
+  ShoppingBag,
+  Truck,
+  Wrench,
+} from "lucide-react";
+import {
+  DeliveryOrderRecord,
+  useBooking,
+} from "@/components/booking/BookingContext";
+import { useAuth } from "@/components/auth/AuthContext";
+import { ErpBookingRecord, VEHICLES, formatTHB } from "@/lib/mock-erp-data";
+import { formatDateTH, formatDateTimeTH } from "@/lib/format";
 
-const TIME_SLOTS = [
-  "09:00 - 10:30 น. (ช่วงเช้า)",
-  "10:30 - 12:00 น. (ช่วงสาย)",
-  "13:00 - 14:30 น. (ช่วงบ่ายต้น)",
-  "14:30 - 16:00 น. (ช่วงบ่ายแก่)",
-  "16:00 - 17:30 น. (ช่วงเย็น)",
+type ViewState = "CHOOSER" | "SERVICE_WIZARD" | "CART_CHECKOUT";
+
+const SERVICE_PACKAGES = [
+  {
+    id: "svc-chassis-24",
+    sku: "SVC-CHASSIS-24",
+    name: "ตรวจเช็คช่วงล่างและระบบเบรก 24 จุด",
+    laborPrice: 0,
+    duration: "45 นาที",
+    note: "ตรวจเช็คฟรี พร้อมคำแนะนำจากช่างเฉพาะทาง",
+  },
+  {
+    id: "svc-align-3d",
+    sku: "SVC-ALIGN-3D",
+    name: "ตั้งศูนย์ 3D ความละเอียดสูง",
+    laborPrice: 2500,
+    duration: "1.5 ชม.",
+    note: "ปรับ Camber / Caster / Toe แม่นยำตามสเปกรถ",
+  },
+  {
+    id: "svc-corner-balance",
+    sku: "SVC-CORNER-BAL",
+    name: "เซ็ตอัพโช๊คอัพ & Corner Balance",
+    laborPrice: 4500,
+    duration: "3 ชม.",
+    note: "ปรับความสูง ค่าหนืด และชั่งบาลานซ์ 4 ล้อ",
+  },
+  {
+    id: "svc-brake-fluid",
+    sku: "SVC-BRAKE-BLEED",
+    name: "เปลี่ยนและไล่น้ำมันเบรกเกรด Motorsport",
+    laborPrice: 2800,
+    duration: "1.5 ชม.",
+    note: "ไล่ลมระบบเบรก 4 ล้อและตรวจเช็คผ้าเบรก/จานเบรก",
+  },
 ];
 
-type WebhookResult = {
-  ok: boolean;
-  deliveredToLiveErp?: boolean;
-  syncStatus?: "DEPOSIT_PAID_ERP_SYNCED" | "PENDING_ERP_SYNC";
-  event: string;
-  erpEndpoint: string;
-  httpStatus?: number;
-  trackingUrl?: string;
-  booking: ErpBookingRecord;
-  erpSyncActions: {
-    module: string;
-    action: string;
-    badge: string;
-  }[];
-};
+const TIME_SLOTS = [
+  "ช่วงเช้า (09.00 - 12.00 น.)",
+  "ช่วงบ่าย (13.00 - 16.00 น.)",
+  "ช่วงเย็น (16.00 - 18.30 น.)",
+];
+
+function getMinDateISO(leadDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + Math.max(1, leadDays));
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 export default function BookingCheckout() {
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
   const {
+    cartEntries,
+    fulfillmentMode,
+    setFulfillmentMode,
     selectedVehicleId,
-    setSelectedVehicleId,
-    selectedItems,
-    addItem,
-    removeItem,
+    clearItems,
     addBookingRecord,
+    addDeliveryOrder,
+    myVehicles,
   } = useBooking();
 
-  const summary = calculateDeposit(selectedItems);
+  const [view, setView] = useState<ViewState>("CHOOSER");
+  const [serviceStep, setServiceStep] = useState<1 | 2 | 3>(1);
+  const [selectedServiceId, setSelectedServiceId] = useState<string>(SERVICE_PACKAGES[0].id);
 
-  const minDateString = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + Math.max(1, summary.maxLeadTimeDays));
-    return d.toISOString().split("T")[0];
-  }, [summary.maxLeadTimeDays]);
+  // Customer & Vehicle
+  const [customerName, setCustomerName] = useState(user?.name || "");
+  const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
+  const [licensePlate, setLicensePlate] = useState(
+    myVehicles[0]?.licensePlate || user?.licensePlates?.[0] || ""
+  );
+  const [vehicleLabel, setVehicleLabel] = useState(() => {
+    const v = VEHICLES.find((x) => x.id === selectedVehicleId);
+    if (v) return `${v.make} ${v.model} (${v.chassisCode})`;
+    if (myVehicles[0]) {
+      return `${myVehicles[0].make} ${myVehicles[0].model} (${myVehicles[0].chassisCode})`;
+    }
+    return "";
+  });
 
-  const [customerName, setCustomerName] = useState("ธนภัทร อัครเดช");
-  const [customerPhone, setCustomerPhone] = useState("089-456-7890");
-  const [licensePlate, setLicensePlate] = useState("3ขฬ 9911 กรุงเทพมหานคร");
-  const [appointmentDate, setAppointmentDate] = useState("");
-  const [appointmentSlot, setAppointmentSlot] = useState(TIME_SLOTS[0]);
-  const [paymentMethod, setPaymentMethod] = useState<
-    "PROMPTPAY_QR" | "CREDIT_CARD"
-  >("PROMPTPAY_QR");
-  const [submitting, setSubmitting] = useState(false);
-  const [webhookResult, setWebhookResult] = useState<WebhookResult | null>(
-    null
+  // Delivery Address
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [shippingProvince, setShippingProvince] = useState("");
+  const [shippingPostal, setShippingPostal] = useState("");
+
+  // Schedule & Payment
+  const maxLeadTimeDays = useMemo(() => {
+    if (view !== "CART_CHECKOUT" || fulfillmentMode !== "INSTALL") return 0;
+    return cartEntries.reduce(
+      (max, e) =>
+        Math.max(max, e.item.stockStatus === "PRE_ORDER" ? e.item.leadTimeDays || 14 : 0),
+      0
+    );
+  }, [cartEntries, view, fulfillmentMode]);
+
+  const minDateISO = useMemo(() => getMinDateISO(maxLeadTimeDays), [maxLeadTimeDays]);
+  const [appointmentDate, setAppointmentDate] = useState<string>(() => getMinDateISO(1));
+  const [appointmentSlot, setAppointmentSlot] = useState<string>(TIME_SLOTS[0]);
+  const [paymentMethod, setPaymentMethod] = useState<"PROMPTPAY_QR" | "CREDIT_CARD">(
+    "PROMPTPAY_QR"
   );
 
-  const effectiveDate = appointmentDate || minDateString;
+  // Submission state
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmedBooking, setConfirmedBooking] = useState<ErpBookingRecord | null>(null);
+  const [confirmedDelivery, setConfirmedDelivery] = useState<DeliveryOrderRecord | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
-  const selectedVehicleLabel =
-    VEHICLES.find((v) => v.id === selectedVehicleId)?.label ??
-    "2024 BMW 3 Series (G20) 330e M Sport";
+  // Route query sync
+  useEffect(() => {
+    const qMode = searchParams.get("mode")?.toLowerCase();
+    if (qMode === "service") {
+      setView("SERVICE_WIZARD");
+      setServiceStep(1);
+    } else if (qMode === "delivery") {
+      setFulfillmentMode("DELIVERY");
+      setView("CART_CHECKOUT");
+    } else if (qMode === "install") {
+      setFulfillmentMode("INSTALL");
+      setView("CART_CHECKOUT");
+    } else {
+      setView("CHOOSER");
+    }
+  }, [searchParams, setFulfillmentMode]);
 
-  const handleSimulateGatewayPayment = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (appointmentDate < minDateISO) {
+      setAppointmentDate(minDateISO);
+    }
+  }, [minDateISO, appointmentDate]);
+
+  const selectedService =
+    SERVICE_PACKAGES.find((s) => s.id === selectedServiceId) || SERVICE_PACKAGES[0];
+
+  const partsSubtotal = cartEntries.reduce(
+    (sum, e) => sum + e.item.partPrice * e.quantity,
+    0
+  );
+  const laborSubtotal =
+    fulfillmentMode === "INSTALL"
+      ? cartEntries.reduce((sum, e) => sum + e.item.laborPrice, 0)
+      : 0;
+  const shippingFee = fulfillmentMode === "DELIVERY" && cartEntries.length > 0 ? 350 : 0;
+  const cartGrandTotal = partsSubtotal + laborSubtotal + shippingFee;
+  const hasPreOrder = cartEntries.some((e) => e.item.stockStatus === "PRE_ORDER");
+  const depositAmount =
+    fulfillmentMode === "INSTALL"
+      ? hasPreOrder
+        ? Math.round(partsSubtotal * 0.5)
+        : Math.min(2000, partsSubtotal)
+      : cartGrandTotal;
+  const remainingBalance = Math.max(0, cartGrandTotal - depositAmount);
+
+  const submitBookingOrOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedItems.length === 0) return;
+    setErrorMsg(null);
+
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setErrorMsg("กรุณากรอกชื่อและเบอร์โทรศัพท์สำหรับติดต่อกลับ");
+      return;
+    }
 
     setSubmitting(true);
+
     try {
-      const res = await fetch("/api/erp/webhook", {
+      // Delivery Checkout
+      if (view === "CART_CHECKOUT" && fulfillmentMode === "DELIVERY") {
+        if (!shippingAddress.trim() || !shippingProvince.trim()) {
+          setErrorMsg("กรุณากรอกที่อยู่จัดส่งและจังหวัด");
+          setSubmitting(false);
+          return;
+        }
+        const now = new Date();
+        const orderNo = `ORD-${now.getFullYear()}${String(now.getMonth() + 1).padStart(
+          2,
+          "0"
+        )}${String(now.getDate()).padStart(2, "0")}-${Math.floor(100 + Math.random() * 900)}`;
+
+        const order: DeliveryOrderRecord = {
+          orderNo,
+          createdAt: formatDateTimeTH(now),
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          shippingAddress: `${shippingAddress.trim()} ${shippingProvince.trim()} ${shippingPostal.trim()}`.trim(),
+          paymentMethod,
+          items: cartEntries.map(({ item, quantity }) => ({
+            id: item.id,
+            sku: item.sku,
+            name: item.name,
+            unitPrice: item.partPrice,
+            quantity,
+            stockStatus: item.stockStatus,
+          })),
+          subtotal: partsSubtotal,
+          shippingFee,
+          grandTotal: cartGrandTotal,
+          status: "DEMO_CONFIRMED",
+          isDemoMode: true,
+        };
+
+        addDeliveryOrder(order);
+        clearItems();
+        setConfirmedDelivery(order);
+        setSubmitting(false);
+        return;
+      }
+
+      // Service Wizard OR Install Checkout -> Real Hold + Webhook API
+      const isService = view === "SERVICE_WIZARD";
+      if (!vehicleLabel.trim()) {
+        setErrorMsg("กรุณาระบุรุ่นรถของคุณ");
+        setSubmitting(false);
+        return;
+      }
+
+      const webhookItems = isService
+        ? [
+            {
+              sku: selectedService.sku,
+              name: selectedService.name,
+              partPrice: 0,
+              laborPrice: selectedService.laborPrice,
+              stockStatus: "SERVICE_ONLY" as const,
+            },
+          ]
+        : cartEntries.map(({ item, quantity }) => ({
+            sku: item.sku,
+            name: quantity > 1 ? `${item.name} (x${quantity})` : item.name,
+            partPrice: item.partPrice * quantity,
+            laborPrice: item.laborPrice,
+            stockStatus: item.stockStatus,
+          }));
+
+      let holdToken: string | undefined;
+      try {
+        const holdRes = await fetch("/api/bookings/hold", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            appointmentDate,
+            appointmentSlot,
+            items: webhookItems.map((i) => ({ sku: i.sku, qty: 1 })),
+          }),
+        });
+        if (holdRes.ok) {
+          const holdData = await holdRes.json();
+          if (holdData?.holdToken) holdToken = holdData.holdToken;
+        }
+      } catch {
+        // Non-blocking
+      }
+
+      const payload = {
+        holdToken,
+        bookingMode: isService ? ("PAY_AT_SHOP" as const) : ("PAID_GATEWAY" as const),
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        licensePlate: licensePlate.trim() || "ยังไม่ระบุ",
+        vehicleLabel: vehicleLabel.trim(),
+        appointmentDate,
+        appointmentSlot,
+        paymentMethod,
+        items: webhookItems,
+        partsTotal: isService ? 0 : partsSubtotal,
+        laborTotal: isService ? selectedService.laborPrice : laborSubtotal,
+        grandTotal: isService ? selectedService.laborPrice : cartGrandTotal,
+        depositPaid: isService ? 0 : depositAmount,
+        remainingBalance: isService ? selectedService.laborPrice : remainingBalance,
+      };
+
+      let res = await fetch("/api/erp/webhook", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerName,
-          customerPhone,
-          licensePlate,
-          vehicleLabel: selectedVehicleLabel,
-          appointmentDate: effectiveDate,
-          appointmentSlot,
-          paymentMethod,
-          items: selectedItems.map((i) => ({
-            sku: i.sku,
-            name: i.name,
-            partPrice: i.partPrice,
-            laborPrice: i.laborPrice,
-            stockStatus: i.stockStatus,
-          })),
-          partsTotal: summary.partsTotal,
-          laborTotal: summary.laborTotal,
-          grandTotal: summary.grandTotal,
-          depositPaid: summary.depositAmount,
-          remainingBalance: summary.remainingBalance,
-        }),
+        body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as WebhookResult;
-      if (data.ok) {
-        addBookingRecord(data.booking);
-        setWebhookResult(data);
+
+      if (res.status === 403 && payload.bookingMode === "PAID_GATEWAY") {
+        res = await fetch("/api/erp/webhook", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            bookingMode: "PAY_AT_SHOP",
+            depositPaid: 0,
+            remainingBalance: payload.grandTotal,
+          }),
+        });
       }
+
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.booking) {
+        throw new Error(data?.error || "ไม่สามารถบันทึกการจองได้ กรุณาลองใหม่อีกครั้ง");
+      }
+
+      const record = data.booking as ErpBookingRecord;
+      addBookingRecord(record);
+      if (!isService) clearItems();
+      setConfirmedBooking(record);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "เกิดข้อผิดพลาด กรุณาลองใหม่");
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (webhookResult) {
-    const b = webhookResult.booking;
+  // Confirmation: Booking
+  if (confirmedBooking) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-primary bg-surface p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-center">
-            <div>
-              {webhookResult.deliveredToLiveErp ? (
-                <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3.5 py-1 text-xs font-semibold text-emerald-400">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  ชำระเงินมัดจำสำเร็จ & ซิงค์เข้าสู่ระบบ Ackermann ERP เรียบร้อยแล้ว (Live 200 OK)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-2 rounded-full bg-amber-500/20 px-3.5 py-1 text-xs font-semibold text-amber-400">
-                  <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  ชำระเงินมัดจำสำเร็จ & บันทึกเข้า Storefront Outbox แล้ว (สถานะ PENDING_ERP_SYNC — พร้อมส่งเข้า ERP ทันที)
-                </span>
-              )}
-              <h2 className="mt-2 font-heading text-2xl font-bold sm:text-3xl tabular-nums">
-                ใบยืนยันการจองคิวติดตั้ง #{b.bookingNo}
-              </h2>
-              <p className="mt-1 text-xs text-muted tabular-nums">
-                เวลาทำรายการ: {b.createdAt} • Payment Gateway Ref:{" "}
-                {b.paymentGatewayRef}
-              </p>
+      <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">
+        <div className="rounded-2xl border border-border bg-background p-6 shadow-sm sm:p-8">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <h2 className="mt-4 font-heading text-2xl font-bold text-foreground">
+            ยืนยันการจองคิวเรียบร้อยแล้ว
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            เก็บหมายเลขการจองนี้ไว้สำหรับตรวจสอบสถานะงานซ่อมได้ตลอดเวลา
+          </p>
+
+          <div className="mt-6 space-y-2.5 rounded-xl bg-surface p-4 text-xs">
+            <div className="flex justify-between">
+              <span className="text-muted">หมายเลขการจอง</span>
+              <span className="font-mono font-bold text-primary">{confirmedBooking.bookingNo}</span>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/track/${b.bookingNo}`}
-                className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover"
-              >
-                เปิดใบรับรอง QR สำหรับยื่นหน้าร้าน
-              </Link>
-              <Link
-                href="/garage"
-                className="rounded-full border border-primary bg-background px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white"
-              >
-                ดูใน My Garage
-              </Link>
-              <button
-                type="button"
-                onClick={() => setWebhookResult(null)}
-                className="rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary"
-              >
-                จองคิวเพิ่ม
-              </button>
+            <div className="flex justify-between">
+              <span className="text-muted">วันเวลานัดหมาย</span>
+              <span className="font-medium text-foreground">
+                {formatDateTH(confirmedBooking.appointmentDate)} · {confirmedBooking.appointmentSlot}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">รถยนต์</span>
+              <span className="font-medium text-foreground">{confirmedBooking.vehicleLabel}</span>
+            </div>
+            <div className="flex justify-between border-t border-border pt-2.5">
+              <span className="text-muted">ยอดรวมประเมิน</span>
+              <span className="font-mono font-bold text-foreground">
+                {formatTHB(confirmedBooking.grandTotal)}
+              </span>
             </div>
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
-            <div className="space-y-4 rounded-xl border border-border bg-background p-5 lg:col-span-6">
-              <h3 className="font-heading text-lg font-bold">
-                ข้อมูลนัดหมายและรถยนต์ (Customer Booking Slip)
-              </h3>
-              <dl className="grid grid-cols-2 gap-3 text-xs tabular-nums">
-                <div>
-                  <dt className="text-muted">ชื่อลูกค้า:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {b.customerName}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">เบอร์โทรศัพท์:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {b.customerPhone}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">เลขทะเบียนรถ:</dt>
-                  <dd className="mt-0.5 font-semibold text-primary">
-                    {b.licensePlate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">รุ่นรถยนต์:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {b.vehicleLabel}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">วันที่นัดเข้าติดตั้ง:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {b.appointmentDate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">ช่วงเวลานัดหมายเข้ารับบริการ:</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {b.appointmentSlot}
-                  </dd>
-                </div>
-              </dl>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <Link
+              href={`/track/${encodeURIComponent(confirmedBooking.bookingNo)}`}
+              className="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white"
+            >
+              ติดตามสถานะคิว
+            </Link>
+            <Link
+              href="/garage"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-surface text-sm font-medium text-foreground"
+            >
+              ไปที่ My Garage
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-              <div className="border-t border-border pt-3">
-                <p className="text-xs font-semibold text-muted">
-                  ป้ายสถานะอะไหล่ในปฏิทิน ERP (Parts Readiness Badge):
-                </p>
-                <span className="mt-1.5 inline-block rounded-full border border-primary/50 bg-primary/15 px-3 py-1 text-xs font-semibold text-foreground">
-                  {b.partsReadiness}
-                </span>
+  // Confirmation: Delivery Order
+  if (confirmedDelivery) {
+    const summaryText = [
+      `คำสั่งซื้อ Ackermann Garage (${confirmedDelivery.orderNo})`,
+      `ผู้รับ: ${confirmedDelivery.customerName} (${confirmedDelivery.customerPhone})`,
+      `ที่อยู่: ${confirmedDelivery.shippingAddress}`,
+      ...confirmedDelivery.items.map(
+        (i) => `- ${i.name} x${i.quantity} = ${formatTHB(i.unitPrice * i.quantity)}`
+      ),
+      `ยอดรวม: ${formatTHB(confirmedDelivery.grandTotal)}`,
+    ].join("\n");
+
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">
+        <div className="rounded-2xl border border-border bg-background p-6 shadow-sm sm:p-8">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
+            <Truck className="h-6 w-6" />
+          </div>
+          <h2 className="mt-4 font-heading text-2xl font-bold text-foreground">
+            ได้รับคำสั่งซื้อของคุณแล้ว
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            ทีมงานจะติดต่อยืนยันสต็อกและแจ้งเลขพัสดุให้คุณทางโทรศัพท์หรือ LINE
+          </p>
+
+          <div className="mt-6 space-y-2 rounded-xl bg-surface p-4 text-xs">
+            <div className="flex justify-between">
+              <span className="text-muted">เลขที่คำสั่งซื้อ</span>
+              <span className="font-mono font-bold text-primary">{confirmedDelivery.orderNo}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">วันที่สั่งซื้อ</span>
+              <span className="text-foreground">{confirmedDelivery.createdAt}</span>
+            </div>
+            <div className="flex justify-between border-t border-border pt-2">
+              <span className="text-muted">ยอดรวมสุทธิ</span>
+              <span className="font-mono font-bold text-foreground">
+                {formatTHB(confirmedDelivery.grandTotal)}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(summaryText);
+                setCopiedSummary(true);
+                setTimeout(() => setCopiedSummary(false), 2500);
+              }}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white"
+            >
+              <Copy className="h-4 w-4" />
+              <span>{copiedSummary ? "คัดลอกแล้ว" : "คัดลอกสรุปส่ง LINE ร้าน"}</span>
+            </button>
+            <Link
+              href="/garage"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-surface text-sm font-medium text-foreground"
+            >
+              ดูประวัติคำสั่งซื้อ
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // VIEW 1: GUIDED ENTRY (1 simple question, 2 clear cards)
+  if (view === "CHOOSER") {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="text-center">
+          <h2 className="font-heading text-2xl font-bold text-foreground sm:text-3xl">
+            วันนี้คุณต้องการทำรายการแบบไหน?
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            เลือกหัวข้อที่ตรงกับความต้องการของคุณ เพื่อเข้าสู่ขั้นตอนที่สั้นและง่ายที่สุด
+          </p>
+        </div>
+
+        <div className="mt-8 grid gap-5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setServiceStep(1);
+              setView("SERVICE_WIZARD");
+            }}
+            className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 text-left transition hover:border-foreground/40 hover:shadow-sm"
+          >
+            <div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-background text-primary border border-border">
+                <Calendar className="h-6 w-6" />
               </div>
+              <h3 className="mt-5 font-heading text-xl font-bold text-foreground">
+                จองบริการอู่ (ไม่ต้องซื้อสินค้า)
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                ตรวจเช็คช่วงล่าง 24 จุด (ฟรี), ตั้งศูนย์ 3D, เซ็ตอัพโช๊คอัพ Corner Balance หรือเปลี่ยนน้ำมันเบรก
+              </p>
+            </div>
+            <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
+              <span>เริ่มจองบริการ (3 ขั้นตอนง่าย ๆ)</span>
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+            </span>
+          </button>
 
-              <div className="space-y-1.5 border-t border-border pt-3 text-xs tabular-nums">
-                <div className="flex justify-between text-muted">
-                  <span>ยอดประเมินรวม (อะไหล่ + ค่าแรง):</span>
-                  <span className="text-foreground">
-                    {formatTHB(b.grandTotal)}
+          <button
+            type="button"
+            onClick={() => setView("CART_CHECKOUT")}
+            className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 text-left transition hover:border-foreground/40 hover:shadow-sm"
+          >
+            <div>
+              <div className="flex items-center justify-between">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-background text-primary border border-border">
+                  <ShoppingBag className="h-6 w-6" />
+                </div>
+                {cartEntries.length > 0 && (
+                  <span className="rounded-full bg-primary px-3 py-1 font-mono text-xs font-semibold text-white">
+                    {cartEntries.length} รายการในตะกร้า
                   </span>
+                )}
+              </div>
+              <h3 className="mt-5 font-heading text-xl font-bold text-foreground">
+                ดำเนินการรายการในตะกร้าสินค้า
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                เลือกได้ว่าจะเข้ามาติดตั้งอะไหล่ที่อู่ Ackermann (จ่ายมัดจำล็อกคิว) หรือสั่งจัดส่งถึงบ้านทั่วประเทศ
+              </p>
+            </div>
+            <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
+              <span>
+                {cartEntries.length > 0 ? "ไปที่หน้าสรุปและยืนยันรายการ" : "ดูตะกร้า / เลือกสินค้า"}
+              </span>
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // VIEW 2: 3-STEP SERVICE WIZARD (Simple, clean, zero ERP feel)
+  if (view === "SERVICE_WIZARD") {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+        <button
+          type="button"
+          onClick={() => setView("CHOOSER")}
+          className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>เปลี่ยนประเภทรายการ</span>
+        </button>
+
+        {/* Simple 3-Step Indicator */}
+        <div className="mb-6 grid grid-cols-3 gap-2 text-xs">
+          {[
+            { step: 1, label: "1. เลือกบริการ" },
+            { step: 2, label: "2. รถ & วันนัด" },
+            { step: 3, label: "3. ยืนยันคิว" },
+          ].map((s) => (
+            <div
+              key={s.step}
+              className={`rounded-lg px-3 py-2 text-center font-medium ${
+                serviceStep === s.step
+                  ? "bg-foreground text-background"
+                  : serviceStep > s.step
+                  ? "bg-success/10 text-success"
+                  : "bg-surface text-muted"
+              }`}
+            >
+              {s.label}
+            </div>
+          ))}
+        </div>
+
+        <form
+          onSubmit={submitBookingOrOrder}
+          className="rounded-2xl border border-border bg-background p-6 shadow-xs"
+        >
+          {serviceStep === 1 && (
+            <div>
+              <h2 className="font-heading text-xl font-bold text-foreground">
+                เลือกบริการที่ต้องการ
+              </h2>
+              <div className="mt-4 space-y-2.5">
+                {SERVICE_PACKAGES.map((svc) => (
+                  <button
+                    key={svc.id}
+                    type="button"
+                    onClick={() => setSelectedServiceId(svc.id)}
+                    className={`flex w-full items-center justify-between gap-4 rounded-xl border p-4 text-left transition ${
+                      selectedServiceId === svc.id
+                        ? "border-primary bg-primary/5"
+                        : "border-border bg-surface hover:border-foreground/30"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">{svc.name}</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {svc.note} · ใช้เวลาประมาณ {svc.duration}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-sm font-bold text-foreground">
+                      {svc.laborPrice === 0 ? "ฟรี" : formatTHB(svc.laborPrice)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setServiceStep(2)}
+                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white"
+              >
+                <span>ถัดไป: ระบุรถและวันนัดหมาย</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {serviceStep === 2 && (
+            <div className="space-y-4">
+              <h2 className="font-heading text-xl font-bold text-foreground">
+                ระบุรถและวันเวลาที่สะดวก
+              </h2>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted">รุ่นรถของคุณ *</label>
+                <input
+                  type="text"
+                  required
+                  value={vehicleLabel}
+                  onChange={(e) => setVehicleLabel(e.target.value)}
+                  placeholder="เช่น BMW M3 G80, Porsche 911"
+                  className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground focus:border-foreground focus:bg-background focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted">
+                  ทะเบียนรถ (ไม่บังคับ)
+                </label>
+                <input
+                  type="text"
+                  value={licensePlate}
+                  onChange={(e) => setLicensePlate(e.target.value)}
+                  placeholder="เช่น 3ขฬ 9911 กรุงเทพฯ"
+                  className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground focus:border-foreground focus:bg-background focus:outline-none"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted">
+                    วันที่นัด ({formatDateTH(appointmentDate)})
+                  </label>
+                  <input
+                    type="date"
+                    min={minDateISO}
+                    value={appointmentDate}
+                    onChange={(e) => setAppointmentDate(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 font-mono text-sm text-foreground"
+                  />
                 </div>
-                <div className="flex justify-between font-bold text-primary">
-                  <span>ชำระเงินมัดจำแล้ว ({b.paymentMethod}):</span>
-                  <span>-{formatTHB(b.depositPaid)}</span>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted">ช่วงเวลา</label>
+                  <select
+                    value={appointmentSlot}
+                    onChange={(e) => setAppointmentSlot(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground"
+                  >
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground">
-                  <span>ยอดคงเหลือชำระที่หน้าเคาน์เตอร์ POS วันรับรถ:</span>
-                  <span>{formatTHB(b.remainingBalance)}</span>
-                </div>
+              </div>
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setServiceStep(1)}
+                  className="h-12 flex-1 rounded-lg border border-border bg-surface text-sm font-medium text-foreground"
+                >
+                  ย้อนกลับ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setServiceStep(3)}
+                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white"
+                >
+                  <span>ถัดไป</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
+          )}
 
-            <div className="space-y-4 rounded-xl border border-border bg-background p-5 lg:col-span-6">
-              <div className="flex items-center justify-between">
-                <h3 className="font-heading text-lg font-bold text-foreground">
-                  การทำงานอัตโนมัติในระบบหลังร้าน (ERP Webhook Actions)
-                </h3>
-                <span className="rounded bg-primary px-2 py-0.5 text-[10px] font-bold text-white">
-                  200 OK
-                </span>
+          {serviceStep === 3 && (
+            <div className="space-y-4">
+              <h2 className="font-heading text-xl font-bold text-foreground">
+                ข้อมูลติดต่อและยืนยันคิว
+              </h2>
+
+              <div className="rounded-xl bg-surface p-4 text-xs space-y-1.5">
+                <p className="font-semibold text-foreground">{selectedService.name}</p>
+                <p className="text-muted">
+                  รถ: {vehicleLabel || "-"} · วันนัด: {formatDateTH(appointmentDate)} ({appointmentSlot})
+                </p>
               </div>
-              <p className="text-xs text-muted">
-                เมื่อ Payment Gateway ยืนยันยอดมัดจำ ระบบได้ยิง Webhook ไปยัง{" "}
-                <code className="text-secondary">{webhookResult.erpEndpoint}</code>{" "}
-                และดำเนินการดังนี้:
-              </p>
-
-              <ul className="space-y-2.5 text-xs">
-                {webhookResult.erpSyncActions.map((act, idx) => (
-                  <li
-                    key={idx}
-                    className="rounded-lg border border-border bg-surface p-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-primary">
-                        {idx + 1}. {act.module}
-                      </span>
-                      <span className="rounded border border-border px-2 py-0.5 text-[10px] text-secondary">
-                        {act.badge}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-muted">{act.action}</p>
-                  </li>
-                ))}
-              </ul>
 
               <div>
-                <p className="mb-1.5 text-[11px] font-semibold text-muted">
-                  ตัวอย่าง JSON Payload ที่ส่งเข้า Ackermann ERP:
+                <label className="mb-1.5 block text-xs font-medium text-muted">ชื่อ-นามสกุล *</label>
+                <input
+                  type="text"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="ชื่อสำหรับติดต่อกลับ"
+                  className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted">เบอร์โทรศัพท์ *</label>
+                <input
+                  type="tel"
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="08x-xxx-xxxx"
+                  className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 font-mono text-sm text-foreground"
+                />
+              </div>
+
+              {errorMsg && (
+                <p className="flex items-center gap-2 rounded-lg bg-primary/10 px-3.5 py-2.5 text-xs text-primary">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{errorMsg}</span>
                 </p>
-                <pre className="max-h-44 overflow-x-auto overflow-y-auto rounded-lg border border-border bg-surface p-3 text-[11px] text-secondary tabular-nums">
-                  {JSON.stringify(webhookResult.booking, null, 2)}
-                </pre>
+              )}
+
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setServiceStep(2)}
+                  className="h-12 w-32 rounded-lg border border-border bg-surface text-sm font-medium text-foreground"
+                >
+                  ย้อนกลับ
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex h-12 flex-1 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {submitting ? "กำลังบันทึกคิว..." : "ยืนยันการจองคิว"}
+                </button>
               </div>
             </div>
+          )}
+        </form>
+      </div>
+    );
+  }
+
+  // VIEW 3: CLEAN CART CHECKOUT (Install at Workshop vs Delivery)
+  if (cartEntries.length === 0) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 text-center">
+        <div className="rounded-2xl border border-border bg-surface p-8">
+          <ShoppingBag className="mx-auto h-8 w-8 text-muted" />
+          <h2 className="mt-4 font-heading text-xl font-bold text-foreground">
+            ยังไม่มีสินค้าในตะกร้า
+          </h2>
+          <p className="mt-1.5 text-sm text-muted">
+            เลือกชมสินค้าจากหน้า Shop ก่อน หรือจองบริการตรวจเช็คช่วงล่างล้วนได้ทันที
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/shop"
+              className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-white"
+            >
+              ไปเลือกสินค้าใน Shop
+            </Link>
+            <button
+              type="button"
+              onClick={() => setView("SERVICE_WIZARD")}
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-background px-6 text-sm font-medium text-foreground"
+            >
+              จองบริการอู่แทน
+            </button>
           </div>
         </div>
       </div>
@@ -283,352 +788,274 @@ export default function BookingCheckout() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-12">
-        <div className="space-y-8 lg:col-span-7">
-          <section className="rounded-2xl border border-border bg-surface p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-heading text-xl font-bold">
-                1. รายการสินค้าและบริการที่เลือกจอง ({selectedItems.length} รายการ)
-              </h2>
-              <Link
-                href="/shop"
-                className="text-xs font-semibold text-primary transition hover:underline"
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <button
+        type="button"
+        onClick={() => setView("CHOOSER")}
+        className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-foreground"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>กลับไปเลือกประเภทรายการ</span>
+      </button>
+
+      <form onSubmit={submitBookingOrOrder} className="grid gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-7">
+          {/* Mode Toggle */}
+          <div className="rounded-2xl border border-border bg-background p-5">
+            <h2 className="font-heading text-base font-bold text-foreground">
+              1. เลือกรูปแบบรับสินค้า
+            </h2>
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-surface p-1">
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode("INSTALL")}
+                className={`flex items-center justify-center gap-2 rounded-md py-3 text-xs font-semibold transition ${
+                  fulfillmentMode === "INSTALL"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
-                + เลือกสินค้าเพิ่มในหน้าแคตตาล็อก
-              </Link>
+                <Wrench className="h-4 w-4 text-primary" />
+                <span>ติดตั้งที่อู่ Ackermann</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode("DELIVERY")}
+                className={`flex items-center justify-center gap-2 rounded-md py-3 text-xs font-semibold transition ${
+                  fulfillmentMode === "DELIVERY"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                <Truck className="h-4 w-4 text-primary" />
+                <span>จัดส่งถึงบ้านทั่วประเทศ</span>
+              </button>
             </div>
+          </div>
 
-            {selectedItems.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-border bg-background p-6 text-center">
-                <p className="text-sm text-muted">
-                  ยังไม่มีสินค้าหรือบริการในตะกร้าจองคิว
-                </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {CATALOG_ITEMS.slice(0, 3).map((sample) => (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      onClick={() => addItem(sample)}
-                      className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium text-foreground transition hover:border-primary"
-                    >
-                      + เพิ่ม {sample.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-background">
-                {selectedItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">
-                          {item.name}
-                        </span>
-                        <span className="rounded border border-border px-2 py-0.5 text-[11px] text-muted tabular-nums">
-                          {item.stockStatus === "IN_STOCK"
-                            ? "อะไหล่พร้อมติด (Parts Ready)"
-                            : item.stockStatus === "PRE_ORDER"
-                            ? `พรีออเดอร์รอของ ${item.leadTimeDays} วัน`
-                            : "บริการมาตรฐาน"}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-muted tabular-nums">
-                        SKU: {item.sku} • ค่าของ {formatTHB(item.partPrice)} +
-                        ค่าแรงประเมิน {formatTHB(item.laborPrice)} (
-                        {item.installHours} ชม.)
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <span className="font-heading text-base font-bold text-foreground tabular-nums">
-                        {formatTHB(item.partPrice + item.laborPrice)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.id)}
-                        className="rounded-lg border border-border px-2.5 py-1 text-xs text-muted transition hover:border-primary hover:text-primary"
-                      >
-                        ลบออก
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <form
-            id="booking-form"
-            onSubmit={handleSimulateGatewayPayment}
-            className="rounded-2xl border border-border bg-surface p-6"
-          >
-            <h2 className="font-heading text-xl font-bold">
-              2. ข้อมูลรถยนต์และเลือกวันเวลาเข้ารับบริการ (Service Schedule)
+          {/* Customer + Vehicle or Shipping */}
+          <div className="rounded-2xl border border-border bg-background p-5 space-y-4">
+            <h2 className="font-heading text-base font-bold text-foreground">
+              2. {fulfillmentMode === "INSTALL" ? "ข้อมูลติดต่อ รถยนต์ และวันนัด" : "ข้อมูลผู้รับและที่อยู่จัดส่ง"}
             </h2>
 
-            {summary.maxLeadTimeDays > 0 && (
-              <div className="mt-4 rounded-xl border border-primary/50 bg-background p-4 text-xs text-secondary">
-                <strong className="text-primary">
-                  แจ้งเตือนระบบซิงค์สต็อก ERP (Inbound PO Protection):
-                </strong>{" "}
-                เนื่องจากในรายการของคุณมีสินค้าพรีออเดอร์ที่ใช้เวลาเบิก{" "}
-                <span className="font-bold tabular-nums">
-                  {summary.maxLeadTimeDays} วันทำการ
-                </span>{" "}
-                ระบบจึงล็อกวันนัดหมายขั้นต่ำเป็นตั้งแต่วันที่{" "}
-                <span className="font-bold tabular-nums">{minDateString}</span>{" "}
-                เพื่อให้มั่นใจว่าอะไหล่ส่งถึงอู่ทันวันนัดติดตั้ง
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="ชื่อ-นามสกุล *"
+                className="h-11 rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground"
+              />
+              <input
+                type="tel"
+                required
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="เบอร์โทรศัพท์ *"
+                className="h-11 rounded-lg border border-border bg-surface px-3.5 font-mono text-sm text-foreground"
+              />
+            </div>
+
+            {fulfillmentMode === "INSTALL" ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    value={vehicleLabel}
+                    onChange={(e) => setVehicleLabel(e.target.value)}
+                    placeholder="รุ่นรถ เช่น BMW M2 G87 *"
+                    className="h-11 rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground"
+                  />
+                  <input
+                    type="text"
+                    value={licensePlate}
+                    onChange={(e) => setLicensePlate(e.target.value)}
+                    placeholder="ทะเบียนรถ (ไม่บังคับ)"
+                    className="h-11 rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground"
+                  />
+                </div>
+
+                {maxLeadTimeDays > 0 && (
+                  <p className="flex items-center gap-2 rounded-lg bg-warning/10 px-3.5 py-2.5 text-xs text-foreground">
+                    <Clock className="h-4 w-4 shrink-0 text-warning" />
+                    <span>
+                      มีสินค้า Pre-order วันนัดเร็วที่สุดคือ {formatDateTH(minDateISO)}
+                    </span>
+                  </p>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-muted">
+                      วันที่นัด ({formatDateTH(appointmentDate)})
+                    </label>
+                    <input
+                      type="date"
+                      min={minDateISO}
+                      value={appointmentDate}
+                      onChange={(e) => setAppointmentDate(e.target.value)}
+                      className="h-11 w-full rounded-lg border border-border bg-surface px-3.5 font-mono text-sm text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted">ช่วงเวลา</label>
+                    <select
+                      value={appointmentSlot}
+                      onChange={(e) => setAppointmentSlot(e.target.value)}
+                      className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground"
+                    >
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <textarea
+                  rows={2}
+                  required
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  placeholder="ที่อยู่จัดส่ง (บ้านเลขที่ / ถนน / แขวง / เขต) *"
+                  className="w-full rounded-lg border border-border bg-surface p-3 text-sm text-foreground"
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    value={shippingProvince}
+                    onChange={(e) => setShippingProvince(e.target.value)}
+                    placeholder="จังหวัด *"
+                    className="h-11 rounded-lg border border-border bg-surface px-3.5 text-sm text-foreground"
+                  />
+                  <input
+                    type="text"
+                    value={shippingPostal}
+                    onChange={(e) => setShippingPostal(e.target.value)}
+                    placeholder="รหัสไปรษณีย์"
+                    className="h-11 rounded-lg border border-border bg-surface px-3.5 font-mono text-sm text-foreground"
+                  />
+                </div>
               </div>
             )}
+          </div>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-muted">
-                  รุ่นรถยนต์ที่เข้ารับบริการ (Vehicle Model)
-                </label>
-                <select
-                  value={selectedVehicleId}
-                  onChange={(e) => setSelectedVehicleId(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                >
-                  {VEHICLES.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  เลขทะเบียนรถ (สำหรับเปิดใบงานใน ERP)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={licensePlate}
-                  onChange={(e) => setLicensePlate(e.target.value)}
-                  placeholder="เช่น 3ขฬ 9911 กรุงเทพมหานคร"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  ชื่อ-นามสกุล ลูกค้า
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  เบอร์โทรศัพท์ติดต่อ
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  วันที่ต้องการนัดหมายเข้ารับบริการ
-                </label>
-                <input
-                  type="date"
-                  required
-                  min={minDateString}
-                  value={effectiveDate}
-                  onChange={(e) => setAppointmentDate(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-muted">
-                  ช่วงเวลาเข้ารับบริการ (Service Time Slot)
-                </label>
-                <select
-                  value={appointmentSlot}
-                  onChange={(e) => setAppointmentSlot(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                >
-                  {TIME_SLOTS.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Payment Method */}
+          <div className="rounded-2xl border border-border bg-background p-5">
+            <h2 className="font-heading text-base font-bold text-foreground">
+              3. ช่องทางชำระเงิน
+            </h2>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("PROMPTPAY_QR")}
+                className={`flex items-center gap-2.5 rounded-lg border p-3.5 text-xs font-semibold transition ${
+                  paymentMethod === "PROMPTPAY_QR"
+                    ? "border-primary bg-primary/5 text-foreground"
+                    : "border-border bg-surface text-muted"
+                }`}
+              >
+                <QrCode className="h-4 w-4 text-primary" />
+                <span>PromptPay QR</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("CREDIT_CARD")}
+                className={`flex items-center gap-2.5 rounded-lg border p-3.5 text-xs font-semibold transition ${
+                  paymentMethod === "CREDIT_CARD"
+                    ? "border-primary bg-primary/5 text-foreground"
+                    : "border-border bg-surface text-muted"
+                }`}
+              >
+                <CreditCard className="h-4 w-4 text-primary" />
+                <span>บัตรเครดิต / เดบิต</span>
+              </button>
             </div>
-          </form>
+          </div>
         </div>
 
+        {/* Right: Clean Order Summary */}
         <div className="lg:col-span-5">
-          <div className="sticky top-28 rounded-2xl border border-primary/50 bg-surface p-6">
-            <h2 className="font-heading text-xl font-bold">
-              3. สรุปยอดประเมิน & ชำระเงินมัดจำ (Payment Gateway)
-            </h2>
-            <p className="mt-1 text-xs text-muted">
-              ชำระผ่าน Payment Gateway อัตโนมัติ เมื่อชำระสำเร็จระบบจะยิง Webhook
-              สร้างใบจองคิวและล็อกสต็อกใน Ackermann ERP ทันที
-            </p>
+          <div className="sticky top-24 rounded-2xl border border-border bg-surface p-6">
+            <h2 className="font-heading text-base font-bold text-foreground">สรุปรายการ</h2>
 
-            <div className="mt-5 space-y-2 rounded-xl border border-border bg-background p-4 text-xs tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-muted">รวมค่าอะไหล่ (Parts Subtotal):</span>
-                <span className="font-semibold text-foreground">
-                  {formatTHB(summary.partsTotal)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">
-                  รวมค่าแรงติดตั้งประเมิน (Est. Labor):
-                </span>
-                <span className="font-semibold text-foreground">
-                  {formatTHB(summary.laborTotal)}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-border pt-2 text-sm font-bold">
-                <span className="text-foreground">ยอดประเมินรวมทั้งสิ้น:</span>
-                <span className="text-foreground">
-                  {formatTHB(summary.grandTotal)}
-                </span>
-              </div>
-
-              <div className="mt-3 rounded-lg border border-primary bg-surface p-3">
-                <div className="flex items-center justify-between text-base font-bold text-primary">
-                  <span>ยอดโอนมัดจำวันนี้:</span>
-                  <span>{formatTHB(summary.depositAmount)}</span>
+            <div className="mt-4 space-y-2.5 border-b border-border pb-4 text-xs">
+              {cartEntries.map(({ item, quantity }) => (
+                <div key={item.id} className="flex justify-between gap-3">
+                  <span className="text-foreground">
+                    {item.name} <span className="font-mono text-muted">×{quantity}</span>
+                  </span>
+                  <span className="shrink-0 font-mono font-medium tabular-nums">
+                    {formatTHB(item.partPrice * quantity)}
+                  </span>
                 </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  {summary.depositRuleText}
-                </p>
-              </div>
-
-              <div className="flex justify-between pt-2 text-xs text-muted">
-                <span>ยอดคงเหลือชำระวันรับรถ (POS):</span>
-                <span className="font-semibold text-foreground">
-                  {formatTHB(summary.remainingBalance)}
-                </span>
-              </div>
+              ))}
             </div>
 
-            <div className="mt-5">
-              <p className="text-xs font-semibold text-muted">
-                เลือกช่องทางชำระเงินมัดจำ (Omise / Stripe Payment Gateway):
+            <div className="mt-4 space-y-2 text-xs">
+              <div className="flex justify-between text-muted">
+                <span>รวมค่าสินค้า</span>
+                <span className="font-mono text-foreground">{formatTHB(partsSubtotal)}</span>
+              </div>
+              {fulfillmentMode === "INSTALL" ? (
+                <div className="flex justify-between text-muted">
+                  <span>ค่าแรงติดตั้งประเมิน</span>
+                  <span className="font-mono text-foreground">{formatTHB(laborSubtotal)}</span>
+                </div>
+              ) : (
+                <div className="flex justify-between text-muted">
+                  <span>ค่าจัดส่งทั่วประเทศ</span>
+                  <span className="font-mono text-foreground">{formatTHB(shippingFee)}</span>
+                </div>
+              )}
+
+              <div className="flex items-baseline justify-between border-t border-border pt-3 text-base font-bold">
+                <span>ยอดรวมทั้งหมด</span>
+                <span className="font-mono text-foreground">{formatTHB(cartGrandTotal)}</span>
+              </div>
+
+              {fulfillmentMode === "INSTALL" && (
+                <div className="rounded-lg bg-background p-3 text-xs border border-border">
+                  <div className="flex justify-between font-semibold">
+                    <span>มัดจำล็อกคิววันนี้</span>
+                    <span className="font-mono text-primary">{formatTHB(depositAmount)}</span>
+                  </div>
+                  <div className="mt-1 flex justify-between text-muted">
+                    <span>ชำระส่วนที่เหลือวันรับรถ</span>
+                    <span className="font-mono">{formatTHB(remainingBalance)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {errorMsg && (
+              <p className="mt-4 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2.5 text-xs text-primary">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
               </p>
-              <div className="mt-2.5 grid grid-cols-2 gap-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("PROMPTPAY_QR")}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    paymentMethod === "PROMPTPAY_QR"
-                      ? "border-primary bg-background font-semibold text-foreground"
-                      : "border-border bg-background/50 text-muted hover:text-foreground"
-                  }`}
-                >
-                  <span className="block text-primary">QR PromptPay</span>
-                  <span className="mt-0.5 block text-[11px] text-muted">
-                    สแกนจ่ายยืนยันยอดอัตโนมัติทันที
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("CREDIT_CARD")}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    paymentMethod === "CREDIT_CARD"
-                      ? "border-primary bg-background font-semibold text-foreground"
-                      : "border-border bg-background/50 text-muted hover:text-foreground"
-                  }`}
-                >
-                  <span className="block text-primary">บัตรเครดิต / เดบิต</span>
-                  <span className="mt-0.5 block text-[11px] text-muted">
-                    Visa / Mastercard / JCB
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {paymentMethod === "PROMPTPAY_QR" ? (
-              <div className="mt-4 rounded-xl border border-border bg-background p-4 text-center">
-                <p className="text-xs font-semibold text-foreground">
-                  Dynamic PromptPay QR (ผูกยอดมัดจำอัตโนมัติ)
-                </p>
-                <div className="mx-auto my-3 flex h-36 w-36 flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-surface p-3">
-                  <svg
-                    className="h-16 w-16 text-primary"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                  >
-                    <rect x="3" y="3" width="7" height="7" />
-                    <rect x="14" y="3" width="7" height="7" />
-                    <rect x="3" y="14" width="7" height="7" />
-                    <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h3M19 14v3" />
-                  </svg>
-                  <span className="mt-1 text-[11px] font-bold text-foreground tabular-nums">
-                    {formatTHB(summary.depositAmount)}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-[11px] text-muted">
-                  ไม่ต้องแนบสลิป ระบบตรวจจับยอดโอนผ่าน Payment Gateway Webhook อัตโนมัติ
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-2.5 rounded-xl border border-border bg-background p-4 text-xs">
-                <input
-                  type="text"
-                  defaultValue="4532 •••• •••• 8891"
-                  aria-label="หมายเลขบัตรเครดิต"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-foreground tabular-nums"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    defaultValue="08/29"
-                    aria-label="วันหมดอายุบัตร"
-                    className="rounded-lg border border-border bg-surface px-3 py-2 text-foreground tabular-nums"
-                  />
-                  <input
-                    type="text"
-                    defaultValue="992"
-                    aria-label="รหัส CVV"
-                    className="rounded-lg border border-border bg-surface px-3 py-2 text-foreground tabular-nums"
-                  />
-                </div>
-              </div>
             )}
 
             <button
               type="submit"
-              form="booking-form"
-              disabled={submitting || selectedItems.length === 0}
-              className="mt-5 w-full rounded-full bg-primary py-3.5 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 tabular-nums"
+              disabled={submitting}
+              className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white transition hover:bg-primary-hover disabled:opacity-50"
             >
               {submitting
-                ? "กำลังส่ง Webhook เข้าสู่ระบบ Ackermann ERP..."
-                : `ชำระมัดจำ ${formatTHB(summary.depositAmount)} & ส่งเข้า ERP ทันที`}
+                ? "กำลังดำเนินการ..."
+                : fulfillmentMode === "INSTALL"
+                ? `ยืนยันจองคิวติดตั้ง (${formatTHB(depositAmount)})`
+                : `ยืนยันสั่งซื้อจัดส่ง (${formatTHB(cartGrandTotal)})`}
             </button>
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

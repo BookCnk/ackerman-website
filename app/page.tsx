@@ -1,44 +1,50 @@
 import UrbanIntroCurtain from "@/components/home/UrbanIntroCurtain";
 import Header from "@/components/home/Header";
 import Hero from "@/components/home/Hero";
-import InteractiveStanceStudio from "@/components/home/InteractiveStanceStudio";
-import UrbanShowcaseSections from "@/components/home/UrbanShowcaseSections";
-import {
-  PopularCatalogSection,
-  ShopByCategoryAndVehicleSection,
-} from "@/components/home/IndDiscoverySections";
-import FeaturedBuilds from "@/components/home/FeaturedBuilds";
-import Services from "@/components/home/Services";
+import EditorialTopSections from "@/components/home/EditorialTopSections";
+import EditorialBottomSections from "@/components/home/EditorialBottomSections";
 import Footer from "@/components/home/Footer";
+
+const AUTO_REPAIR_JSONLD = {
+  "@context": "https://schema.org",
+  "@type": "AutoRepair",
+  name: "Ackermann Garage",
+  description:
+    "ศูนย์วิศวกรรมช่วงล่าง โช๊คอัพ ระบบเบรก ล้อแม็กฟอร์จ ยางสมรรถนะสูง และตั้งศูนย์ 3D สำหรับรถยุโรป รถสปอร์ต และ Performance Car",
+  telephone: "+66-2-123-4567",
+  email: "contact@ackerman.co.th",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "123 ถนนสุขุมวิท แขวงคลองเตย",
+    addressLocality: "คลองเตย",
+    addressRegion: "กรุงเทพมหานคร",
+    postalCode: "10110",
+    addressCountry: "TH",
+  },
+  openingHours: "Mo-Sa 09:00-18:30",
+};
 
 export default function Home() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(AUTO_REPAIR_JSONLD) }}
+      />
       <UrbanIntroCurtain />
-      {/* 1. Top Header Navigation with Mega-Menus */}
+
+      {/* Preserved Top Navigation Bar (All original menu items & actions intact) */}
       <Header />
 
       <main>
-        {/* 2. Fullscreen Video Hero + Quick Fitment Dock */}
+        {/* 1. Ferrari Cinematic Editorial Full-Bleed Hero */}
         <Hero />
 
-        {/* 3. Interactive Stance & Fitment Studio (3-Chassis + 4 Layered Hotspots) */}
-        <InteractiveStanceStudio />
+        {/* 2–5. Latest Work, Select Your Vehicle, Official Brands, Ackermann Journal */}
+        <EditorialTopSections />
 
-        {/* 4. Bespoke Banners, Video Showcase & One of One Builds */}
-        <UrbanShowcaseSections />
-
-        {/* 5. Shop by Category & Chassis Selector */}
-        <ShopByCategoryAndVehicleSection />
-
-        {/* 6. Signature Builds with BOM & Direct Booking */}
-        <FeaturedBuilds />
-
-        {/* 7. Direct Popular Catalog with All-Inclusive Pricing */}
-        <PopularCatalogSection />
-
-        {/* 8. Workshop Engineering Standards & Diagnostics */}
-        <Services />
+        {/* 6–10. Philosophy, Workshop Standards, Client Trust, FAQ, Contact & Appointment */}
+        <EditorialBottomSections />
       </main>
 
       <Footer />

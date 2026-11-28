@@ -5,41 +5,38 @@ import Footer from "@/components/home/Footer";
 import MyGaragePortal from "@/components/garage/MyGaragePortal";
 
 export const metadata: Metadata = {
-  title: "รถของฉัน & ติดตามสถานะงานซ่อม (My Garage) — Ackermann Garage",
+  title: "My Garage — รถของฉัน ติดตามงานซ่อมสด และประวัติคำสั่งซื้อ — Ackermann Garage",
   description:
-    "ตรวจสอบสถานะการจองคิว สถานะอะไหล่ สถานะงานซ่อม 4 ขั้นตอนสดจากระบบ Ackermann ERP และใบรับประกันสินค้าดิจิทัล",
+    "จัดการรถของคุณ ตรวจสอบสถานะการจองคิวและงานซ่อม 4 ขั้นตอนสดจากระบบ Ackermann ERP ดูประวัติคำสั่งซื้อ สินค้าที่บันทึกไว้ และใบรับประกันดิจิทัล",
 };
 
 export default function GaragePage() {
   return (
     <>
       <Header />
-      <main>
-        <section className="border-b border-border bg-surface pt-36 pb-12 text-center">
-          <div className="mx-auto max-w-4xl px-4">
-            <span className="inline-block rounded-full border border-border bg-background px-3.5 py-1 text-xs font-medium text-primary">
-              Customer Portal & Live ERP Tracking
-            </span>
-            <h1 className="mt-3 font-heading text-3xl font-bold sm:text-5xl">
-              รถของฉัน & ติดตามงานซ่อม (My Garage)
-            </h1>
-            <p className="mt-3 text-sm text-muted sm:text-base">
-              ดูประวัติการจองคิว เช็คสถานะอะไหล่ ติดตามขั้นตอนการติดตั้งสดจากช่องซ่อม
-              และตรวจสอบใบรับประกันสินค้าดิจิทัลของคุณ
-            </p>
-            <nav aria-label="breadcrumb" className="mt-4 text-xs text-muted">
+      <main className="min-h-screen bg-background pt-20 pb-20 lg:pt-24">
+        <section className="border-b border-border bg-surface py-10">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <nav aria-label="breadcrumb" className="font-mono text-xs text-muted">
               <Link href="/" className="transition hover:text-foreground">
-                หน้าแรก
+                Home
               </Link>
-              <span className="mx-2">›</span>
-              <span className="text-foreground">รถของฉัน (My Garage)</span>
+              <span className="mx-2 text-border">/</span>
+              <span className="text-foreground">Garage</span>
             </nav>
+            <h1 className="mt-3 font-heading text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              My Garage — รถของฉันและติดตามงานซ่อมสด
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-muted">
+              ติดตามสถานะงานซ่อม 4 ขั้นตอนด้วยเลข Booking (ไม่ต้อง Login ก็เช็คได้)
+              จัดการรถในโรงรถของคุณ สินค้าที่บันทึกไว้ และประวัติการจองทั้งหมด
+            </p>
           </div>
         </section>
+
         <MyGaragePortal />
       </main>
       <Footer />
     </>
   );
 }
-

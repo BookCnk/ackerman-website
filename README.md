@@ -1,92 +1,24 @@
-# Secure Software License Portal
+# Ackermann Garage — Customer-Facing Website
 
-A full-stack licensing system designed to protect Windows executables, automate purchases via Stripe, enforce machine binding (HWID), and securely deliver files on-demand using private object storage.
+เว็บไซต์หน้าร้านของ **Ackermann Garage** ศูนย์วิศวกรรมช่วงล่าง โช๊คอัพ ระบบเบรก ล้อแม็กฟอร์จ ยางสมรรถนะสูง และตั้งศูนย์ 3D สำหรับรถยุโรป รถสปอร์ต และ Performance Car
 
----
+## Tech Stack
+- **Framework:** Next.js 16 (App Router, TypeScript)
+- **Styling:** Tailwind CSS v4 (Semantic Design Tokens ใน `app/globals.css`, โทน Motorsport Engineering Luxury)
+- **Typography:** `Kanit` (Heading), `Prompt` (Thai/Latin Body), `JetBrains Mono` (Technical Specs, SKU, Chassis Codes, Pricing)
+- **Icons:** `lucide-react` (Vector Outline Icons)
+- **Database / ERP Bridge:** Prisma ORM (PostgreSQL Outbox) + HMAC-authenticated ERP API Bridge
 
-## 🏗️ Architecture & Security Model
+## Core Customer Journeys
+1. **Home (`/`):** Intro Curtain (Ackermann), Fullscreen Hero + Quick 2-Step Vehicle Fitment Selector, Interactive Suspension & Fitment Studio, Core 4 Specialties (ช่วงล่าง/โช๊ค, เบรก, ล้อ, ยาง), Featured Builds และ Workshop Services
+2. **Shop (`/shop` & `/shop/[id]`):** ค้นหาสินค้าและกรองตามรุ่นรถแบบไม่บังคับ, ป้ายยืนยัน Fitment, Category-Aware Technical Highlights, ตัวเลือกโหมดรับสินค้า (`ติดตั้งที่อู่` vs `จัดส่งทั่วประเทศ`), Quantity อัจฉริยะ (ล้อ/ยางเริ่มต้น 4 ชิ้น ปรับ 1/2/4 ได้)
+3. **Gallery (`/gallery` & `/gallery/[slug]`):** แกลเลอรีผลงานพร้อมหน้า Project Detail แยกต่อคัน และ Interactive Build Sheet ที่เลือกแต่งตามทั้งชุดหรือติ๊กเฉพาะชิ้นเข้าตะกร้าได้
+4. **Booking (`/booking`):** รองรับ 3 รูปแบบ (ติดตั้งอะไหล่ที่อู่, สั่งซื้อจัดส่งทั่วประเทศ, จองคิวตรวจเช็คช่วงล่าง/ตั้งศูนย์ล้วน) พร้อมคำนวณวันนัดตาม Pre-order Lead Time
+5. **My Garage (`/garage` & `/track/[bookingNo]`):** ติดตามสถานะงานซ่อม 4 ขั้นตอนสดด้วยเลข Booking, จัดการรถของฉัน (My Vehicles), ประวัติจอง/ออเดอร์จัดส่ง, สินค้าที่บันทึกไว้ (Wishlist), โปรไฟล์และที่อยู่จัดส่ง
 
-```mermaid
-sequenceDiagram
-    participant User as Customer Browser
-    participant App as Next.js API Server
-    participant S3 as MinIO / S3 Storage
-    participant DB as PostgreSQL DB
-
-    User->>App: POST /api/auth/license-login { key, hwid }
-    App->>DB: Query hashed license key
-    DB-->>App: Return license metadata & bound devices
-    App->>App: Compute SHA-256 of HWID
-    App->>App: Check device limits & bind new device (if allowed)
-    App-->>User: Set HTTP-Only JWT Cookie & redirect
-
-    User->>App: POST /api/downloads/request { releaseId, hwid }
-    App->>App: Validate JWT session & license expiration
-    App->>App: Validate HWID hash bound status
-    App->>S3: Generate GetObject Presigned URL (60s expiry)
-    App->>DB: Log download transaction
-    App-->>User: Return presigned URL
-    User->>S3: Fetch binary file directly via presigned link
-```
-
-### 1. Cryptographic Key Protection
-- **Hashed Keys**: License keys are hashed using SHA-256 before storing in the database.
-- **Leak Prevention**: Even if the database is fully compromised, attackers cannot retrieve or bypass active license keys. The raw key is only shown to the user once upon creation.
-
-### 2. Device/Hardware Binding (HWID)
-- **Zero Raw Data Stored**: The client application transmits a unique HWID checksum. The server hashes it again before storage.
-- **Binding Limits**: Each key defines a maximum number of unique devices (`maxDevices`). Login or download attempts from unregistered devices are rejected once this threshold is reached.
-- **Reset Controls**: Admins can clear bound devices through the Admin dashboard.
-
-### 3. Secure File Delivery
-- **No Public Files**: Binary files (`.exe`) are stored in private S3/MinIO buckets.
-- **Short-Lived URLs**: Downloads are routed through a server-side endpoint that generates a 60-second presigned URL, preventing URL sharing and leakage.
-
----
-
-## 🚀 Step-by-Step Setup Guide
-
-### 1. Prerequisites
-- Docker & Docker Compose
-- Node.js v20+
-
-### 2. Environment Configuration
-Copy `.env.example` to `.env` and configure your settings:
+## Local Development
 ```bash
-cp .env.example .env
-```
-
-### 3. Start Local Services
-Spin up PostgreSQL, Redis, and MinIO storage in the background:
-```bash
-docker-compose up -d
-```
-
-### 4. Database Setup
-Run Prisma migrations to construct the database schema and generate the Prisma client:
-```bash
-npx prisma db push
-```
-
-### 5. Create Initial Admin Account
-Run this quick database script to insert an admin user:
-```bash
-npx prisma db seed
-```
-*(Make sure to set the password hash using the `lib/crypto` utility).*
-
-### 6. Start the Next.js Dev Server
-```bash
+npm install
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to view the portal.
-
----
-
-## 🛠️ Tech Stack
-- **Framework**: Next.js App Router (TypeScript)
-- **Database**: PostgreSQL (Prisma ORM)
-- **Caching & Rate Limiting**: Redis
-- **Storage**: MinIO / AWS S3
-- **Styling**: Tailwind CSS v4 (Design tokens in `globals.css`)
-- **Payments**: Stripe
+เปิดเว็บไซต์ที่ [http://localhost:3000](http://localhost:3000) หรือดับเบิลคลิก `start-web.bat` (Windows)

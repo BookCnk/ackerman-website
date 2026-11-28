@@ -1,24 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  CarFront,
+  ChevronDown,
+  ChevronRight,
+  LogOut,
+  Menu,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  User,
+  Wrench,
+  X,
+} from "lucide-react";
 import { useBooking } from "@/components/booking/BookingContext";
 import { useAuth } from "@/components/auth/AuthContext";
-import {
-  CATALOG_ITEMS,
-  IND_CATEGORIES,
-  VEHICLES,
-  calculateDeposit,
-  formatTHB,
-} from "@/lib/mock-erp-data";
+import { VEHICLES } from "@/lib/mock-erp-data";
+
+const PRIMARY_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/shop", label: "Shop" },
+  { href: "/gallery", label: "Gallery" },
+  { href: "/booking", label: "Booking" },
+  { href: "/garage", label: "Garage" },
+];
 
 export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const {
-    selectedItems,
+    totalCartCount,
     selectedVehicleId,
     setSelectedVehicleId,
     setIsCartDrawerOpen,
@@ -27,242 +42,206 @@ export default function Header() {
   } = useBooking();
 
   const { isLoggedIn, user, openAuthModal, logout } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [userDropdown, setUserDropdown] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [activeMega, setActiveMega] = useState<
-    "VEHICLE" | "CATEGORY" | "SEARCH" | null
-  >(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [selectedMake, setSelectedMake] = useState<string | null>(null);
   const [quickSearch, setQuickSearch] = useState("");
 
   const currentVehicle = VEHICLES.find((v) => v.id === selectedVehicleId);
-  const { depositAmount } = calculateDeposit(selectedItems);
+  const makes = useMemo(() => Array.from(new Set(VEHICLES.map((v) => v.make))), []);
+  const modelsForSelectedMake = useMemo(
+    () => (selectedMake ? VEHICLES.filter((v) => v.make === selectedMake) : []),
+    [selectedMake]
+  );
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10);
+    const onScroll = () => setScrolled(window.scrollY > 16);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const solid =
-    scrolled || mobileOpen || activeMega !== null || pathname !== "/";
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setUserDropdownOpen(false);
+  }, [pathname]);
 
-  const handleSelectVehicleFromMega = (vehicleId: string) => {
+  // Always crisp light top bar so the black Ackermann logo is 100% sharp on every single page
+  const useDarkHeader = false;
+
+  const handleSelectVehicle = (vehicleId: string) => {
     setSelectedVehicleId(vehicleId);
-    setActiveMega(null);
-    router.push(`/shop?vehicle=${encodeURIComponent(vehicleId)}`);
-  };
-
-  const handleSelectCategoryFromMega = (categoryName: string) => {
-    setActiveMega(null);
-    router.push(`/shop?category=${encodeURIComponent(categoryName)}`);
+    setVehicleModalOpen(false);
+    setSelectedMake(null);
+    if (pathname === "/shop") {
+      router.push(
+        vehicleId === "ALL" ? "/shop" : `/shop?vehicle=${encodeURIComponent(vehicleId)}`
+      );
+    } else if (vehicleId !== "ALL") {
+      router.push(`/shop?vehicle=${encodeURIComponent(vehicleId)}`);
+    }
   };
 
   const handleQuickSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setActiveMega(null);
-    router.push(`/shop?q=${encodeURIComponent(quickSearch.trim())}`);
+    const q = quickSearch.trim();
+    setSearchModalOpen(false);
+    router.push(q ? `/shop?q=${encodeURIComponent(q)}` : "/shop");
+  };
+
+  const isActiveNav = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   return (
-    <header
-      className="fixed inset-x-0 top-0 z-50"
-      onMouseLeave={() => setActiveMega(null)}
-    >
-      {/* Top Bar: ERP Live Sync + Replay Intro Slide + Selected Vehicle */}
-      <div
-        className={`hidden border-b transition-colors duration-300 md:block ${
-          solid
-            ? "border-border bg-surface"
-            : "border-transparent bg-background/75 backdrop-blur"
-        }`}
+    <>
+      <header
+        className="theme-light fixed inset-x-0 top-0 z-50 border-b border-border bg-background/95 text-foreground backdrop-blur-md transition-colors duration-200"
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2 text-xs text-muted sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 font-medium text-foreground">
-              <span className="h-2 w-2 rounded-full bg-primary" />
-              IND × Urban Bespoke UX
-            </span>
-            <span>
-              เช็คราคาอะไหล่ สต็อกจริง และโอนมัดจำล็อกคิวช่องซ่อมเข้า Ackermann ERP อัตโนมัติ
-            </span>
-          </div>
-
-          <div className="flex items-center gap-5 tabular-nums">
-            <button
-              type="button"
-              onClick={replayIntro}
-              className="text-primary transition hover:underline"
-            >
-              เล่นสไลด์เปิดเว็บอีกครั้ง (Replay Intro)
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setActiveMega(activeMega === "VEHICLE" ? null : "VEHICLE")
-              }
-              className="text-foreground transition hover:text-primary"
-            >
-              {currentVehicle ? (
-                <>
-                  รถของคุณ:{" "}
-                  <span className="font-semibold text-primary">
-                    {currentVehicle.make} {currentVehicle.model}
-                  </span>
-                </>
-              ) : (
-                "เลือกรุ่นรถของคุณ (Select Vehicle)"
-              )}
-            </button>
-            <a
-              href="tel:021234567"
-              className="transition hover:text-foreground"
-            >
-              โทร: 02-123-4567
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Navigation Bar */}
-      <div
-        className={`border-b transition-colors duration-300 ${
-          solid
-            ? "border-border bg-background/95 backdrop-blur"
-            : "border-transparent bg-transparent"
-        }`}
-      >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[72px] lg:px-8">
+          {/* Logo */}
+          <Link href="/" className="flex shrink-0 items-center gap-3">
             <Image
               src="/logo.png"
               alt="Ackermann Garage"
               width={1774}
               height={887}
               priority
-              className="h-11 w-auto sm:h-12"
+              className="h-8 w-auto brightness-0 sm:h-9"
             />
           </Link>
 
-          {/* Desktop IND × Urban Minimal Luxury English Nav */}
-          <nav className="hidden items-center gap-7 lg:flex">
-            <Link
-              href="/"
-              className={`text-sm font-semibold tracking-wide uppercase transition whitespace-nowrap ${
-                pathname === "/"
-                  ? "text-primary"
-                  : "text-neutral-300 hover:text-white"
-              }`}
-            >
-              Home
-            </Link>
-
-            <Link
-              href="/gallery"
-              onMouseEnter={() => setActiveMega(null)}
-              className={`text-sm font-semibold tracking-wide uppercase transition whitespace-nowrap ${
-                pathname.startsWith("/gallery") || pathname.startsWith("/showcase")
-                  ? "text-primary font-bold"
-                  : "text-neutral-300 hover:text-white"
-              }`}
-            >
-              Gallery
-            </Link>
-
-            <Link
-              href="/shop"
-              onMouseEnter={() => setActiveMega(null)}
-              className={`text-sm font-semibold tracking-wide uppercase transition whitespace-nowrap ${
-                pathname.startsWith("/shop")
-                  ? "text-primary font-bold"
-                  : "text-neutral-300 hover:text-white"
-              }`}
-            >
-              Shop
-            </Link>
-
-            <Link
-              href="/booking"
-              onMouseEnter={() => setActiveMega(null)}
-              className={`text-sm font-semibold tracking-wide uppercase transition whitespace-nowrap ${
-                pathname.startsWith("/booking")
-                  ? "text-primary"
-                  : "text-neutral-300 hover:text-white"
-              }`}
-            >
-              Booking
-            </Link>
-
-            <Link
-              href="/garage"
-              onMouseEnter={() => setActiveMega(null)}
-              className={`text-sm font-semibold tracking-wide uppercase transition whitespace-nowrap ${
-                pathname.startsWith("/garage")
-                  ? "text-primary"
-                  : "text-neutral-300 hover:text-white"
-              }`}
-            >
-              Garage
-            </Link>
+          {/* 5 Clean English Primary Navigation Links */}
+          <nav aria-label="Primary Navigation" className="hidden items-center gap-1 lg:flex">
+            {PRIMARY_NAV.map((item) => {
+              const active = isActiveNav(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`relative rounded-md px-4 py-2 text-sm font-medium transition ${
+                    active
+                      ? "text-foreground font-semibold"
+                      : "text-muted hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  {item.label}
+                  {active && (
+                    <span className="absolute inset-x-4 -bottom-[15px] h-0.5 bg-primary" />
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
-          {/* Right Actions: Search + Slide-Over Booking Drawer Trigger */}
-          <div className="flex items-center gap-2.5">
+          {/* Right Action Bar */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Vehicle Pill */}
             <button
               type="button"
-              onClick={() =>
-                setActiveMega(activeMega === "SEARCH" ? null : "SEARCH")
-              }
-              aria-label="ค้นหาอะไหล่ด่วน"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-primary hover:text-foreground"
+              onClick={() => {
+                setSelectedMake(currentVehicle?.make || null);
+                setVehicleModalOpen(true);
+              }}
+              className={`hidden h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition md:inline-flex ${
+                currentVehicle
+                  ? "border-primary/40 bg-primary/10 text-foreground"
+                  : "border-border bg-surface text-muted hover:border-foreground/30 hover:text-foreground"
+              }`}
             >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
+              <CarFront className={`h-4 w-4 ${currentVehicle ? "text-primary" : "text-muted"}`} />
+              <span className="max-w-[140px] truncate">
+                {currentVehicle
+                  ? `${currentVehicle.make} ${currentVehicle.model}`
+                  : "เลือกรุ่นรถ"}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted" />
             </button>
 
-            {/* User Account / Sign In Modal Trigger */}
+            {/* Replay Intro (Subtle on Homepage) */}
+            {pathname === "/" && (
+              <button
+                type="button"
+                onClick={replayIntro}
+                aria-label="เล่น Intro อีกครั้ง"
+                title="เล่น Intro อีกครั้ง"
+                className="hidden h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-primary/40 hover:text-foreground xl:inline-flex"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+
+            {/* Search */}
+            <button
+              type="button"
+              onClick={() => setSearchModalOpen(true)}
+              aria-label="ค้นหาสินค้า"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-foreground/30 hover:text-foreground"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            {/* Cart */}
+            <button
+              type="button"
+              onClick={() => {
+                setInspectedBuildId(null);
+                setIsCartDrawerOpen(true);
+              }}
+              aria-label="ตะกร้าสินค้า"
+              className="relative inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition hover:border-foreground/30"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span className="hidden sm:inline">ตะกร้า</span>
+              {totalCartCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 font-mono text-[11px] font-semibold text-white tabular-nums">
+                  {totalCartCount}
+                </span>
+              )}
+            </button>
+
+            {/* Account */}
             {isLoggedIn && user ? (
-              <div className="relative">
+              <div className="relative hidden sm:block">
                 <button
                   type="button"
-                  onClick={() => setUserDropdown(!userDropdown)}
-                  className="flex h-10 items-center gap-2 rounded-full border border-primary/40 bg-surface px-3 text-xs font-semibold uppercase tracking-wider text-white transition hover:border-primary"
+                  onClick={() => setUserDropdownOpen((v) => !v)}
+                  className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-foreground"
                 >
-                  <span className="h-2 w-2 rounded-full bg-primary" />
-                  <span className="max-w-[100px] truncate">{user.name.split(" ")[0]}</span>
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-white">
+                    {user.name.charAt(0)}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-muted" />
                 </button>
 
-                {userDropdown && (
-                  <div className="absolute right-0 top-12 z-50 w-48 rounded-xl border border-border bg-surface p-2 shadow-2xl backdrop-blur">
-                    <p className="px-3 py-1.5 text-[11px] font-semibold text-muted truncate">
-                      {user.phone}
-                    </p>
-                    <div className="my-1 h-px bg-border" />
+                {userDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-52 rounded-lg border border-border bg-background p-1.5 text-foreground shadow-xl">
+                    <div className="border-b border-border px-3 py-2">
+                      <p className="truncate text-xs font-semibold">{user.name}</p>
+                      <p className="font-mono text-[11px] text-muted">{user.phone}</p>
+                    </div>
                     <Link
                       href="/garage"
-                      onClick={() => setUserDropdown(false)}
-                      className="block rounded-lg px-3 py-2 text-xs font-medium text-foreground transition hover:bg-background hover:text-primary"
+                      onClick={() => setUserDropdownOpen(false)}
+                      className="mt-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs transition hover:bg-surface"
                     >
-                      My Garage (ข้อมูลรถ)
+                      <Wrench className="h-3.5 w-3.5 text-primary" />
+                      My Garage
                     </Link>
                     <button
                       type="button"
                       onClick={() => {
+                        setUserDropdownOpen(false);
                         logout();
-                        setUserDropdown(false);
                       }}
-                      className="w-full text-left rounded-lg px-3 py-2 text-xs font-medium text-muted transition hover:bg-background hover:text-primary"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs text-primary transition hover:bg-primary/10"
                     >
-                      Sign Out
+                      <LogOut className="h-3.5 w-3.5" />
+                      ออกจากระบบ
                     </button>
                   </div>
                 )}
@@ -271,275 +250,248 @@ export default function Header() {
               <button
                 type="button"
                 onClick={openAuthModal}
-                aria-label="Account Login"
-                className="flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-xs font-semibold uppercase tracking-wider text-neutral-300 transition hover:border-primary hover:text-white"
+                aria-label="เข้าสู่ระบบ"
+                className="hidden h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition hover:border-foreground/30 hover:text-foreground sm:inline-flex"
               >
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-                <span className="hidden sm:inline">Sign In</span>
+                <User className="h-4 w-4" />
               </button>
             )}
 
+            {/* Mobile Menu Button */}
             <button
               type="button"
-              onClick={() => {
-                setInspectedBuildId(null);
-                setIsCartDrawerOpen(true);
-              }}
-              className="hidden items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-primary-hover sm:inline-flex"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="เปิดเมนู"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-foreground lg:hidden"
             >
-              <span>Cart</span>
-              <span className="rounded-full bg-black/30 px-2 py-0.5 text-xs font-bold tabular-nums">
-                {selectedItems.length}
-                {depositAmount > 0 ? ` • ${formatTHB(depositAmount)}` : ""}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              aria-label={mobileOpen ? "ปิดเมนู" : "เปิดเมนู"}
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className="flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-md border border-border lg:hidden"
-            >
-              <span
-                className={`h-0.5 w-5 bg-foreground transition ${
-                  mobileOpen ? "translate-y-2 rotate-45" : ""
-                }`}
-              />
-              <span
-                className={`h-0.5 w-5 bg-foreground transition ${
-                  mobileOpen ? "opacity-0" : ""
-                }`}
-              />
-              <span
-                className={`h-0.5 w-5 bg-foreground transition ${
-                  mobileOpen ? "-translate-y-2 -rotate-45" : ""
-                }`}
-              />
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        {/* IND Distribution Mega-Menu: SHOP BY VEHICLE */}
-        {activeMega === "VEHICLE" && (
-          <div className="hidden border-t border-border bg-surface/95 py-8 shadow-2xl backdrop-blur lg:block">
-            <div className="mx-auto max-w-7xl px-8">
-              <div className="flex items-center justify-between pb-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-                    IND STYLE CHASSIS SELECTOR
-                  </p>
-                  <h3 className="font-heading text-xl font-bold text-foreground">
-                    เลือกรุ่นรถและรหัสตัวถังเพื่อกรองของแต่งที่ใส่ได้ตรงรุ่น 100%
-                  </h3>
-                </div>
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="border-t border-border bg-background px-4 pt-3 pb-6 text-foreground lg:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSelectedMake(currentVehicle?.make || null);
+                setVehicleModalOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-lg border border-border bg-surface px-4 py-3 text-left text-sm"
+            >
+              <span className="flex items-center gap-2.5">
+                <CarFront className="h-4 w-4 text-primary" />
+                <span className="font-medium">
+                  {currentVehicle
+                    ? `${currentVehicle.make} ${currentVehicle.model} (${currentVehicle.chassisCode})`
+                    : "เลือกรุ่นรถของคุณ"}
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted" />
+            </button>
+
+            <nav className="mt-3 flex flex-col gap-1">
+              {PRIMARY_NAV.map((item) => {
+                const active = isActiveNav(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center justify-between rounded-lg px-4 py-3 text-sm font-medium transition ${
+                      active
+                        ? "bg-primary/10 text-primary"
+                        : "text-foreground hover:bg-surface"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <ChevronRight className="h-4 w-4 opacity-50" />
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="mt-4 border-t border-border pt-4">
+              {!isLoggedIn ? (
                 <button
                   type="button"
-                  onClick={() => handleSelectVehicleFromMega("ALL")}
-                  className="text-xs font-semibold text-primary hover:underline"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openAuthModal();
+                  }}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface text-sm font-medium"
                 >
-                  ดูสินค้าทุกรุ่นรถ (Show All Vehicles) →
+                  <User className="h-4 w-4 text-primary" />
+                  เข้าสู่ระบบ / สมัครสมาชิก
                 </button>
-              </div>
-
-              <div className="grid grid-cols-5 gap-4">
-                {VEHICLES.map((v) => {
-                  const count = CATALOG_ITEMS.filter(
-                    (i) =>
-                      i.compatibleVehicles.includes("ALL") ||
-                      i.compatibleVehicles.includes(v.id)
-                  ).length;
-                  const active = selectedVehicleId === v.id;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => handleSelectVehicleFromMega(v.id)}
-                      className={`group rounded-xl border p-4 text-left transition ${
-                        active
-                          ? "border-primary bg-background"
-                          : "border-border bg-background/60 hover:border-primary"
-                      }`}
-                    >
-                      <span className="text-xs font-semibold text-primary tabular-nums">
-                        {v.year} • {v.make}
-                      </span>
-                      <p className="mt-1 font-heading text-base font-bold text-foreground group-hover:text-primary">
-                        {v.model}
-                      </p>
-                      <p className="text-xs text-muted">{v.submodel}</p>
-                      <p className="mt-3 text-[11px] font-semibold text-secondary tabular-nums">
-                        มีของแต่งรองรับ {count} รายการ →
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-medium text-primary hover:bg-primary/10"
+                >
+                  <LogOut className="h-4 w-4" />
+                  ออกจากระบบ ({user?.name})
+                </button>
+              )}
             </div>
           </div>
         )}
+      </header>
 
-        {/* IND Distribution Mega-Menu: SHOP BY CATEGORY */}
-        {activeMega === "CATEGORY" && (
-          <div className="hidden border-t border-border bg-surface/95 py-8 shadow-2xl backdrop-blur lg:block">
-            <div className="mx-auto max-w-7xl px-8">
-              <div className="flex items-center justify-between pb-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-                    SHOP BY CATEGORY
-                  </p>
-                  <h3 className="font-heading text-xl font-bold text-foreground">
-                    เลือกหมวดของแต่งและแพ็กเกจบริการพร้อมประเมินราคาติดตั้งทันที
-                  </h3>
-                </div>
-                <Link
-                  href="/shop"
-                  onClick={() => setActiveMega(null)}
-                  className="text-xs font-semibold text-primary hover:underline"
-                >
-                  เปิดหน้าแคตตาล็อกทั้งหมด →
-                </Link>
+      {/* Clean Light Vehicle Selector Modal / Mobile Bottom Sheet */}
+      {vehicleModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => setVehicleModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border bg-background text-foreground shadow-2xl sm:max-w-lg sm:rounded-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+              <div>
+                <h2 className="font-heading text-lg font-semibold">เลือกรุ่นรถของคุณ</h2>
+                <p className="text-xs text-muted">เพื่อกรองอะไหล่ช่วงล่าง ล้อ และเบรกที่ตรงรุ่น</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVehicleModalOpen(false)}
+                aria-label="ปิดหน้าต่าง"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface text-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="clean-modal-scrollbar overflow-y-auto p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-muted">1. เลือกยี่ห้อรถ</span>
+                {selectedVehicleId !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectVehicle("ALL")}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    ดูสินค้าทุกรุ่น
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-4 gap-4">
-                {IND_CATEGORIES.map((cat) => (
+              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {makes.map((make) => (
                   <button
-                    key={cat.id}
+                    key={make}
                     type="button"
-                    onClick={() => handleSelectCategoryFromMega(cat.enTitle)}
-                    className="group flex items-center gap-3.5 rounded-xl border border-border bg-background p-3 text-left transition hover:border-primary"
+                    onClick={() => setSelectedMake(make)}
+                    className={`h-11 rounded-lg border px-3 text-sm font-medium transition ${
+                      selectedMake === make
+                        ? "border-primary bg-primary text-white"
+                        : "border-border bg-surface text-foreground hover:border-foreground/30"
+                    }`}
                   >
-                    <Image
-                      src={cat.image}
-                      alt={cat.title}
-                      width={80}
-                      height={80}
-                      className="h-14 w-16 shrink-0 rounded-lg object-cover"
-                    />
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                        {cat.enTitle}
-                      </p>
-                      <p className="font-heading text-sm font-bold text-foreground group-hover:text-primary">
-                        {cat.title}
-                      </p>
-                      <p className="line-clamp-1 mt-0.5 text-[11px] text-muted">{cat.desc}</p>
-                    </div>
+                    {make}
                   </button>
                 ))}
               </div>
+
+              <div className="mt-5">
+                <span className="text-xs font-semibold text-muted">2. เลือกรุ่นและรหัสตัวถัง</span>
+                {!selectedMake ? (
+                  <p className="mt-2.5 rounded-lg bg-surface px-4 py-6 text-center text-xs text-muted">
+                    เลือกยี่ห้อรถด้านบนก่อน
+                  </p>
+                ) : (
+                  <div className="mt-2.5 flex flex-col gap-2">
+                    {modelsForSelectedMake.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => handleSelectVehicle(v.id)}
+                        className={`flex min-h-12 items-center justify-between rounded-lg border px-4 py-2.5 text-left transition ${
+                          selectedVehicleId === v.id
+                            ? "border-primary bg-primary/10"
+                            : "border-border bg-surface hover:border-foreground/30"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-sm font-semibold">
+                            {v.make} {v.model}
+                          </p>
+                          <p className="text-xs text-muted">
+                            {v.submodel} · ปี {v.year}
+                          </p>
+                        </div>
+                        <span className="rounded-md bg-background px-2.5 py-1 font-mono text-xs font-semibold text-primary border border-border">
+                          {v.chassisCode}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Quick SKU & Part Search Bar */}
-        {activeMega === "SEARCH" && (
-          <div className="border-t border-border bg-surface px-4 py-4 shadow-xl">
-            <form
-              onSubmit={handleQuickSearchSubmit}
-              className="mx-auto flex max-w-4xl items-center gap-3"
-            >
+      {/* Clean Search Modal */}
+      {searchModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-20 backdrop-blur-xs sm:pt-28"
+          onClick={() => setSearchModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-background text-foreground shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <form onSubmit={handleQuickSearchSubmit} className="flex items-center gap-3 px-4 py-3.5">
+              <Search className="h-5 w-5 shrink-0 text-primary" />
               <input
                 type="text"
                 autoFocus
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
-                placeholder="ค้นหาชื่ออะไหล่, แบรนด์ (Öhlins, KW, Brembo, BBS, Akrapovič, STEK) หรือรหัส SKU..."
-                className="flex-1 rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
+                placeholder="ค้นหาโช๊คอัพ, ล้อแม็ก, เบรก, ยาง หรือรุ่นรถ (เช่น Öhlins, KW, BBS, G80)..."
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted focus:outline-none"
               />
               <button
-                type="submit"
-                className="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary-hover"
+                type="button"
+                onClick={() => setSearchModalOpen(false)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-foreground"
               >
-                ค้นหาในคลัง ERP
+                <X className="h-4 w-4" />
               </button>
             </form>
-          </div>
-        )}
 
-        {/* Mobile Drawer Menu */}
-        {mobileOpen && (
-          <nav className="border-t border-border bg-background px-4 py-4 lg:hidden">
-            <ul className="flex flex-col gap-1 text-sm">
-              <li>
-                <Link
-                  href="/"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 text-muted hover:bg-surface hover:text-foreground"
-                >
-                  หน้าแรก (Home)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/gallery"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 font-medium text-foreground hover:bg-surface"
-                >
-                  แกลเลอรีผลงาน (Gallery)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/shop"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 font-medium text-foreground hover:bg-surface"
-                >
-                  ร้านค้า / อะไหล่แต่ง (Shop)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/booking"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 text-muted hover:bg-surface hover:text-foreground"
-                >
-                  จองคิวติดตั้ง (Booking)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/garage"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 text-muted hover:bg-surface hover:text-foreground"
-                >
-                  โรงรถของฉัน (My Garage)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="block rounded-md px-3 py-2 font-medium text-primary hover:bg-surface"
-                >
-                  Sign In / Register
-                </Link>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    setIsCartDrawerOpen(true);
-                  }}
-                  className="mt-2 block w-full rounded-full bg-primary px-6 py-2.5 text-center font-semibold text-white tabular-nums"
-                >
-                  เปิดรายการจองคิว ({selectedItems.length} รายการ)
-                </button>
-              </li>
-            </ul>
-          </nav>
-        )}
-      </div>
-    </header>
+            <div className="border-t border-border bg-surface px-4 py-3">
+              <p className="text-[11px] font-medium text-muted">คำค้นหายอดนิยม</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {["Öhlins", "KW V3", "Brembo", "BBS FI-R", "RAYS TE37", "Michelin PS5"].map(
+                  (term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => {
+                        setSearchModalOpen(false);
+                        router.push(`/shop?q=${encodeURIComponent(term)}`);
+                      }}
+                      className="rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground transition hover:border-primary hover:text-primary"
+                    >
+                      {term}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
